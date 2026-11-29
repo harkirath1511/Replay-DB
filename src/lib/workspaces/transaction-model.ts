@@ -5,7 +5,6 @@ export const TRANSACTIONS_PER_PAGE = 20;
 export const TRANSACTION_EVENT_LIMIT = 40;
 export const TRANSACTION_ID_PATTERN = /^(?:0|[1-9][0-9]{0,18})$/;
 
-export type TransactionSource = 'demo' | 'live';
 export type TransactionSummary = { id: string; timestamp: string; tables: string[]; operations: number };
 export type TransactionPage = { transactions: TransactionSummary[]; next: string | null };
 

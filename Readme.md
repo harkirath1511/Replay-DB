@@ -118,7 +118,7 @@ The visual redesign adds no production dependencies or remote image/font require
 
 Use Node.js 22 or newer. Run `npm ci` and `npm run dev`, then open **Workspaces** from the navigation or visit `/workspaces`. The entire seeded workflow runs without a PostgreSQL service. For a production build, run `npm run build` followed by `npm start`.
 
-1. Choose the demo or live ledger and select a recorded transaction. **Load more transactions** shows older entries. The list includes every captured transaction, including routine writes.
+1. Select a transaction from ReplayDB’s built-in transaction history. **Load more transactions** shows older entries.
 2. Select **Create workspace preview**. ReplayDB generates fictional tables and rows, before and after snapshots, the ordered changes, discovered relationships, and starter SQL.
 3. Review the data and query context. **Exact link payload** shows the full document before you approve and publish it. Share the URL and save the private owner key separately. **Manage a published link** accepts both to revoke the URL later.
 4. A recipient opens the URL, switches between **Before transaction** and **After transaction**, and selects **Run Query**. They can edit and rerun the SQL in their own tab. **Reset** restores the original SQL and after snapshot.
@@ -127,13 +127,7 @@ Use Node.js 22 or newer. Run `npm ci` and `npm run dev`, then open **Workspaces*
 
 In Workspaces, select **Simulate joined incident** to run and select transaction 402. It inserts a failed payment retry and updates a stored settlement total. The batch query joins orders, payment attempts, and merchants. It checks for a captured payment, filters inactive merchants and pending orders, and doubles one eligible order because both attempts reach the aggregate.
 
-On the resulting link or `/workspaces/demo`, run the original SQL before the transaction to get ₹1,000 and after it to get ₹2,000. **Load corrected SQL** uses an existence check for the captured payment and returns ₹1,000 after the retry. PostgreSQL runs both versions on the fictional data.
-
-### Connect a live ledger
-
-Configure the server with `REPLAYDB_WORKSPACE_LEDGER_URL` and `REPLAYDB_TRANSACTION_AUTHOR_KEY`. Use a read-only PostgreSQL role with `USAGE` on the `replaydb` schema and `SELECT` on `replaydb.replay_events`. The picker reads the ledger and PostgreSQL system catalogs. It reads selected transaction records with parameterized, time-limited queries.
-
-Set the author key to a random secret of at least 32 characters. An authorized user selects **Live ledger** and enters the team key once to load transactions. In production, serve the app over HTTPS and keep the private ledger URL in `REPLAYDB_WORKSPACE_LEDGER_URL`. Leave the legacy ledger connection `DATABASE_URL` unset on a public share host so the older forensic routes use their fictional data.
+On the resulting link, run the original SQL before the transaction to get ₹1,000 and after it to get ₹2,000. **Load corrected SQL** uses an existence check for the captured payment and returns ₹1,000 after the retry. PostgreSQL runs both versions on the fictional data.
 
 ### Replay scope
 
@@ -143,8 +137,8 @@ The generator supports up to 40 captured changes, 10 tables, 24 columns per tabl
 
 ### Storage and privacy
 
-The approved document contains synthetic table and column names, fictional snapshots and changes, available relationship context, and generated SQL. The source transaction ID, original schema and column names, original SQL text, raw rows, and team and owner keys stay outside the shared document. Anyone with the random 192-bit URL can read or copy the approved document. Revocation prevents new retrievals from ReplayDB.
+The approved document contains synthetic table and column names, fictional snapshots and changes, available relationship context, and generated SQL. The source transaction ID, original schema and column names, original SQL text, raw rows, and owner keys stay outside the shared document. Anyone with the random 192-bit URL can read or copy the approved document. Revocation prevents new retrievals from ReplayDB.
 
-Published workspaces persist across server restarts in `.replaydb-workspaces/` by default. Set `REPLAYDB_WORKSPACE_DIR` to an absolute path on a writable persistent volume for deployment. Keep it outside directories served as static files. The server stores a hash of each owner key alongside its document. The key itself is shown on publication. Unpublished previews expire after 15 minutes and are held in the verification process, so keep preview and publish requests on the same server process.
+Published workspaces persist across server restarts. By default, ReplayDB writes to `.replaydb-workspaces/` and uses the server account’s local application data folder if the project directory is unavailable. Set `REPLAYDB_WORKSPACE_DIR` to an absolute path on a writable persistent volume for deployment. Keep it outside directories served as static files. The server stores a hash of each owner key alongside its document. Unpublished previews expire after 15 minutes and are held in the verification process, so keep preview and publish requests on the same server process.
 
 Run `npm test` to exercise the joined incident, snapshot reconstruction, synthetic keys, publication approval, owner revocation, and isolated viewer databases.

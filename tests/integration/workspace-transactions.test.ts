@@ -17,8 +17,6 @@ let directory: string;
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'replaydb-transaction-workspaces-'));
   vi.stubEnv('REPLAYDB_WORKSPACE_DIR', directory);
-  vi.stubEnv('REPLAYDB_WORKSPACE_LEDGER_URL', 'postgres://test@127.0.0.1:1/test');
-  vi.stubEnv('REPLAYDB_TRANSACTION_AUTHOR_KEY', 'a'.repeat(48));
   post = (await import('@/app/api/v1/workspaces/route')).POST;
   get = (await import('@/app/api/v1/workspaces/[id]/route')).GET;
 });
@@ -102,21 +100,22 @@ it('creates and labels join examples for read-only inputs missing from the captu
   expect(workspace.verification.kind).toBe('transaction-replay');
 });
 
-it('lists existing transactions, guards live reads, and publishes the approved joined incident', async () => {
+it('lists ReplayDB transactions and publishes the approved joined incident', async () => {
   db.seedInitialDemoData();
   const injected = await db.injectBugScenario();
   expect(injected.injectedEvents.some((event) => event.tableName === 'settlement_rollups' && event.newState?.total === 2_000)).toBe(true);
-  const list = await post(request({ action: 'list-transactions', source: 'demo' }));
+  const list = await post(request({ action: 'list-transactions' }));
   expect((await list.json()).transactions).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: '100', operations: 2 }),
     expect.objectContaining({ id: '402', operations: 4 }),
   ]));
-  const older = await post(request({ action: 'list-transactions', source: 'demo', before: '402' }));
+  const older = await post(request({ action: 'list-transactions', before: '402' }));
   expect((await older.json()).transactions.every(({ id }: { id: string }) => Number(id) < 402)).toBe(true);
-  expect((await post(request({ action: 'list-transactions', source: 'live' }))).status).toBe(401);
-  expect((await post(request({ action: 'preview-transaction', source: 'live', id: '402' }))).status).toBe(401);
-  expect((await post(request({ action: 'preview-transaction', source: 'demo', id: 'broken' }))).status).toBe(400);
-  const preview = await post(request({ action: 'preview-transaction', source: 'demo', id: '402' }));
+  expect((await post(request({ action: 'list-transactions', source: 'live' }))).status).toBe(400);
+  expect((await post(request({ action: 'preview-transaction', source: 'live', id: '402' }))).status).toBe(400);
+  expect((await post(request({ action: 'preview-transaction', id: 'broken' }))).status).toBe(400);
+  expect((await post(request({ action: 'preview-transaction', id: '999999999' }))).status).toBe(404);
+  const preview = await post(request({ action: 'preview-transaction', id: '402' }));
   expect(preview.status).toBe(200);
   const { workspace, previewToken } = await preview.json();
   expect(workspace.verification.kind).toBe('verified-demo-join');

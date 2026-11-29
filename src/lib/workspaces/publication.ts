@@ -36,9 +36,11 @@ export class WorkspacePublication {
   }
 
   async publish(previewToken: string, approved: boolean) {
+    if (!approved) throw new WorkspaceError('Approve the preview before publishing.', 403);
     const preview = this.pending.get(previewToken);
-    if (!approved || !preview || preview.expires <= Date.now()) {
-      throw new WorkspaceError('A current, explicitly approved preview is required to publish.', 403);
+    if (!preview || preview.expires <= Date.now()) {
+      this.pending.delete(previewToken);
+      throw new WorkspaceError('This preview is unavailable or has expired. Create a new preview, then approve and publish it.', 403);
     }
 
     // Consume the capability before writing so simultaneous requests cannot

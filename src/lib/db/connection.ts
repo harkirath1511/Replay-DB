@@ -50,7 +50,7 @@ class DataStore {
     };
   }
 
-  public getDemoEvents() {
+  public getStandaloneEvents() {
     return this.memoryEvents.slice();
   }
 
