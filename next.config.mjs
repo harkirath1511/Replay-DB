@@ -8,10 +8,12 @@ const __dirname = path.dirname(__filename);
 const nextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ['postgres', '@electric-sql/pglite'],
-  webpack(config, { isServer }) {
+  webpack(config, { isServer, webpack }) {
     if (!isServer) {
-      // Emit the PostgreSQL WASM and filesystem bundle for the browser worker.
-      config.module.rules.push({ test: /\.(wasm|data)$/, type: 'asset/resource' });
+      const pglite = /[\\/]@electric-sql[\\/]pglite[\\/]/;
+      // The WASM loader also contains a branch for Node, which the worker never uses.
+      config.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^node:module$/, contextRegExp: pglite }));
+      config.module.rules.push({ test: /\.(wasm|data)$/, include: pglite, type: 'asset/resource' });
     }
     return config;
   },

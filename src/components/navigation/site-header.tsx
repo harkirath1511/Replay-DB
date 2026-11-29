@@ -30,6 +30,7 @@ export function SiteHeader() {
     { label: "Branches", href: "/branches" },
     { label: "Ledger", href: "/ledger" },
     { label: "Tables", href: "/tables" },
+    { label: "Workspaces", href: "/workspaces" },
   ];
 
   const isConnected = status?.database?.connected;

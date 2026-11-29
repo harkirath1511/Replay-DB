@@ -2167,17 +2167,19 @@ footer > a:last-child {
   border: 1px solid #dbdcd1;
 }
 
+@media (max-width: 1180px) {
+  .site-header nav { gap: 18px; }
+  .header-brand-group .header-status-pill { display: none; }
+}
+
 @media (max-width: 900px) {
   .site-header nav {
     gap: 18px;
     font-size: 11px;
   }
-  .header-brand-group .header-status-pill {
-    display: none;
-  }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 840px) {
   .site-header {
     height: 72px;
     gap: 9px;

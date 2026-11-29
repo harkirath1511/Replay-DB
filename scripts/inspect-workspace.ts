@@ -78,7 +78,7 @@ async function main() {
   const { recipe, confirmed } = await inspect(connection, config.data);
   await writeFile(output, JSON.stringify(recipe, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   console.log(confirmed
-    ? 'Source confirmed locally: the unfiltered selected join doubled the source amount. Synthetic case written.'
+    ? 'Source confirmed locally. The unfiltered selected join doubled the source amount. Synthetic case written.'
     : 'The unfiltered selected join did not confirm a source failure. Synthetic case written.');
 }
 

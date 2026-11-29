@@ -113,3 +113,53 @@ The homepage combines an ivory, sage, and orange editorial design with a lightwe
 Run `npm install` and `npm run dev`, then open the workspace from the homepage. The embedded demo works without PostgreSQL; its state is temporary and resets when the server restarts. The connection indicator distinguishes demo mode from a connected PostgreSQL instance. Use the **Reset demo** and **Simulate an incident** controls to explore the seeded scenario. Select transaction 402 on the timeline, then **Create a branch** to compare that moment without transaction 402. Later transactions can reintroduce values through their full row snapshots, so comparisons depend on the selected moment and omitted transactions.
 
 The visual redesign adds no production dependencies or remote image/font requirements.
+
+## Shareable Database Workspaces
+
+Use Node.js 22 or newer. Run `npm ci` and `npm run dev`, then open **Workspaces** from the navigation or visit `/workspaces`. The entire seeded workflow runs without a PostgreSQL service. For a production build, run `npm run build` followed by `npm start`.
+
+1. Choose a seeded case or import a synthetic case from the local inspector. Enter the public table and column names, select the parent key and matching child foreign key, and supply the failing SQL. **Use example SQL** fills in a query for the selected schema.
+2. Select **Verify and preview**. ReplayDB creates a fresh in-memory PostgreSQL database using PGlite and runs the query. To verify a duplicate join, the query must return twice the expected sum or count with two matching children and the expected result when one child is removed.
+3. Review the schema, rows, SQL and literals, description, and check. **Exact link payload** shows the full published document. Approve the preview and publish it. Share the workspace URL and save the private owner key separately. **Manage a published link** accepts both to revoke the URL later.
+4. A recipient opens the URL and selects **Run Query**. They can edit and rerun the SQL or select **Reset** to reopen the original query on a fresh database. Browser changes are local to each tab. The published starting point is immutable.
+
+The public demo at `/workspaces/demo` has one ₹1,000 order with one successful and one failed attempt. Run the original query to get ₹2,000, then select **Load corrected SQL** and run it to get ₹1,000. The correction filters the joined attempts to successful payments.
+
+### Supported reproductions
+
+This version covers aggregate overcounting from one parent joined to two matching children. The fixture has an integer primary key on each table, a required child foreign key, a numeric parent amount, and an optional nullable text status. The author query supports `SUM` of the parent amount or `COUNT` of the parent key with an `INNER JOIN` or `LEFT JOIN` on those keys. An optional child status filter can check for null or compare against `success`, `failed`, `sample_a`, or `sample_b`. Advanced schemas, composite keys, arbitrary author SQL, and other bug classes are outside this version's scope.
+
+The recipient can try read-only `SELECT` statements with joins, subqueries, common aggregates, and nonrecursive CTEs. Each tab runs PostgreSQL WASM in its own in-memory Web Worker. The runner limits SQL to 4,096 characters, output to 50 rows and 32 KiB, and each query to three seconds. Its reset stops the worker and discards the browser database.
+
+### Inspect a private PostgreSQL case locally
+
+Use a read-only role with access to the specific tables. Set `REPLAYDB_SOURCE_URL` in your local shell for the inspector process. Keep that credential out of the web server environment. Save a private configuration file outside version control, using the names and key from the source database. The following shows the file format using fictional names and a fictional key.
+
+```json
+{
+  "postgresSchema": "public",
+  "relationship": {
+    "parent": { "table": "orders", "key": "id", "amount": "total_amount" },
+    "child": { "table": "attempts", "key": "id", "foreignKey": "order_id", "status": "result" }
+  },
+  "parentKey": "42"
+}
+```
+
+```bash
+npm run workspace:inspect -- source-config.json synthetic-case.json
+```
+
+The command runs fixed, parameterized reads in a read-only transaction with a two-second statement limit. It selects one parent and up to three matching children so it can reject larger cases. Its export contains only a version and a relationship pattern, including status equality or nulls when a status column was selected. Import that export in the author form. The application generates new IDs, amounts, and fictional status values for the public schema you enter. Use the generated status labels in the failing query instead of source literals.
+
+The inspector prints **Source confirmed locally** only when its fixed, unfiltered join doubles the selected source amount. The shared document reports **Reproduced on generated data**. The source evidence stays with the author, and the local result does not confirm an authored query that adds a status filter.
+
+### Storage and privacy
+
+The web server verifies only the generated fixture. The recipient's query runs entirely in the browser. The share URL contains a random 192-bit identifier. The approved document contains the bug title and description, schema, synthetic rows, failing query, expected total, and generated verification results. It excludes local source configuration, source evidence, and owner credentials. Anyone with the URL can read or copy the approved document. Revocation prevents new retrievals from ReplayDB.
+
+Published workspaces persist across server restarts in `.replaydb-workspaces/` by default. Set `REPLAYDB_WORKSPACE_DIR` to an absolute path on a writable persistent volume for deployment. Keep it outside directories served as static files. The server stores a hash of each owner key alongside its document. The key itself is shown on publication. Unpublished previews expire after 15 minutes and are held in the verification process, so keep preview and publish requests on the same server process.
+
+For a public share host, run the web app in standalone mode without connecting the existing ReplayDB ledger routes to a private database. Source inspection uses the separate local command. Keep source schema names, identifying strings, credentials, and private SQL out of the author form, including the title and description.
+
+Run `npm test` to exercise real PostgreSQL WASM reproduction and corrections, the single-child control, generated keys and constraints, unsupported inputs, publication approval, owner revocation, and independent viewer databases.

@@ -28,7 +28,7 @@ export const workspaceInput = z.object({
     z.object({ local: localCaseSchema }).strict(),
   ]),
   query: z.string().trim().min(1).max(SQL_LIMIT),
-  check: z.literal('sum-parent-once'),
+  check: z.enum(['sum-parent-once', 'count-parent-once']),
 }).strict();
 
 export type WorkspaceInput = z.infer<typeof workspaceInput>;
@@ -46,8 +46,9 @@ export type Workspace = Pick<WorkspaceInput, 'title' | 'description' | 'schema' 
   verification: { kind: 'generated'; actual: number; singleChildActual: number };
 };
 
-export function exampleQuery({ parent, child }: WorkspaceSchema) {
-  return `SELECT SUM(p.${parent.amount}) AS total\nFROM ${parent.table} AS p\nJOIN ${child.table} AS c ON c.${child.foreignKey} = p.${parent.key};`;
+export function exampleQuery({ parent, child }: WorkspaceSchema, check: WorkspaceInput['check'] = 'sum-parent-once') {
+  const aggregate = check === 'sum-parent-once' ? `SUM(p.${parent.amount})` : `COUNT(p.${parent.key})`;
+  return `SELECT ${aggregate} AS total\nFROM ${parent.table} AS p\nJOIN ${child.table} AS c ON c.${child.foreignKey} = p.${parent.key};`;
 }
 
 const demoSchema = {

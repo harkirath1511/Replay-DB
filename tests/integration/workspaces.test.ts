@@ -7,6 +7,7 @@ import { generateFixture } from '@/lib/workspaces/fixture';
 import { demoFix, demoInput, exampleQuery, type WorkspaceInput } from '@/lib/workspaces/model';
 import { newToken, WorkspaceStore } from '@/lib/workspaces/store';
 import { loadDemoWorkspace, verifyWorkspace } from '@/lib/workspaces/verify';
+import { runViewerQuery } from '@/lib/workspaces/viewer-query';
 
 describe('generated SQL reproductions', () => {
   it('runs the public demo and its corrected SQL against real PostgreSQL WASM', async () => {
@@ -66,6 +67,42 @@ describe('generated SQL reproductions', () => {
     const result = await verifyWorkspace({ ...demoInput, source: { seed: 'null-statuses' }, query: nullQuery });
     expect(result.rows.children.map((child) => child.status)).toEqual([null, null]);
     expect(result.verification.actual).toBe(result.check.expected * 2);
+  }, 20_000);
+
+  it('verifies count overcounting when the author selects the count check', async () => {
+    const check = 'count-parent-once';
+    await expect(verifyWorkspace({ ...demoInput, check })).rejects.toMatchObject({ status: 400 });
+    const workspace = await verifyWorkspace({ ...demoInput, check, query: exampleQuery(demoInput.schema, check) });
+    expect(workspace.check).toEqual({ kind: check, expected: 1 });
+    expect(workspace.verification).toEqual({ kind: 'generated', actual: 2, singleChildActual: 1 });
+  }, 20_000);
+
+  it('keeps separate viewer databases independent and bounds editable SELECT results', async () => {
+    const workspace = await loadDemoWorkspace();
+    const first = await openFixture(workspace.schema, workspace.rows);
+    const second = await openFixture(workspace.schema, workspace.rows);
+    try {
+      const expected = workspace.check.expected;
+      expect(await runViewerQuery(first, demoFix, expected)).toEqual({
+        columns: ['total'], rows: [['1000']], matches: true, truncated: false,
+      });
+      expect(await runViewerQuery(second, workspace.query, expected)).toEqual({
+        columns: ['total'], rows: [['2000']], matches: false, truncated: false,
+      });
+      await expect(runViewerQuery(first, 'SELECT 1000; SELECT 2000', expected)).rejects.toThrow('one SELECT');
+      await expect(runViewerQuery(first, "SELECT repeat('a', 1000000000)", expected)).rejects.toThrow('basic aggregates');
+      await expect(runViewerQuery(first, 'WITH removed AS (DELETE FROM orders RETURNING id) SELECT * FROM removed', expected)).rejects.toThrow();
+      expect((await runViewerQuery(first, 'SELECT 1000.000000000000001', expected)).matches).toBe(false);
+      expect((await runViewerQuery(first, "SELECT '1000'", expected)).matches).toBe(false);
+
+      const crossJoins = ['b', 'c', 'd', 'e', 'f'].map((alias) => `CROSS JOIN payment_attempts ${alias}`).join(' ');
+      const result = await runViewerQuery(first, `SELECT a.id FROM payment_attempts a ${crossJoins}`, expected);
+      expect(result.rows).toHaveLength(50);
+      expect(result.truncated).toBe(true);
+      expect((await runViewerQuery(second, workspace.query, expected)).rows).toEqual([['2000']]);
+    } finally {
+      await Promise.all([first.close(), second.close()]);
+    }
   }, 20_000);
 });
 

@@ -14,6 +14,7 @@ import {
   Search,
   ShieldCheck,
   Zap,
+  Share2,
 } from "lucide-react";
 import { useReplay } from "@/context/replay-context";
 
@@ -138,6 +139,16 @@ export default function LandingPage() {
         </div>
 
         <div className="page-hub-grid">
+          <Link href="/workspaces" className="hub-card">
+            <div>
+              <div className="hub-card-top">
+                <div className="hub-icon-box"><Share2 size={22} aria-hidden="true" /></div>
+              </div>
+              <h3>Shareable Workspaces</h3>
+              <p>Reproduce a SQL result bug with fictional rows and share a link your teammate can run.</p>
+            </div>
+            <span className="hub-card-link">Open Workspaces <ArrowUpRight size={14} aria-hidden="true" /></span>
+          </Link>
           <Link href="/studio" className="hub-card">
             <div>
               <div className="hub-card-top">
