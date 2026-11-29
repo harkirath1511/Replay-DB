@@ -107,6 +107,7 @@ function TransactionsContent() {
   };
 
   const isIncident = selectedTxId === "402";
+  const capturedStatements = [...new Set(txData?.events.flatMap(({ clientQuery }) => clientQuery ? [clientQuery] : []))];
 
   return (
     <div className="page-container shell">
@@ -276,13 +277,18 @@ function TransactionsContent() {
           )}
         </div>
 
-        {txData?.clientQuery && (
+        {capturedStatements.length > 0 && (
           <div className="card-panel-footer">
-            <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <details style={{ minWidth: 0 }}>
+              <summary style={{ cursor: "pointer" }}>
               <Terminal size={14} />
-              <strong>Client Query:</strong>
-              <code style={{ fontFamily: "monospace" }}>{txData.clientQuery}</code>
-            </span>
+              Captured SQL ({capturedStatements.length})
+              </summary>
+              {capturedStatements.map((query, index) => (
+                <pre key={index} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: "10px" }}><code>{query}</code></pre>
+              ))}
+            </details>
+            <Link className="button subtle small" href="/workspaces">Create shareable workspace <ArrowUpRight size={13} aria-hidden="true" /></Link>
           </div>
         )}
       </div>

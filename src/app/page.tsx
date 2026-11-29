@@ -145,7 +145,7 @@ export default function LandingPage() {
                 <div className="hub-icon-box"><Share2 size={22} aria-hidden="true" /></div>
               </div>
               <h3>Shareable Workspaces</h3>
-              <p>Reproduce a SQL result bug with fictional rows and share a link your teammate can run.</p>
+              <p>Turn a captured transaction into a fictional database and share a link your teammate can run.</p>
             </div>
             <span className="hub-card-link">Open Workspaces <ArrowUpRight size={14} aria-hidden="true" /></span>
           </Link>

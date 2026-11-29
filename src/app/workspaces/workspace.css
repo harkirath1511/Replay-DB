@@ -7,7 +7,7 @@
 .workspace-intro h1 em { font-family: Georgia, serif; color: var(--orange); }
 .workspace-intro .page-subtitle { max-width: 48rem; overflow-wrap: anywhere; }
 .workspace-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; gap: 20px; }
-.workspace-author-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.workspace-picker-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 .workspace-stack { display: grid; min-width: 0; gap: 14px; }
 .workspace-panel { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: #fffefa; padding: clamp(16px, 2vw, 24px); }
 .workspace-panel h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.025em; }
@@ -16,15 +16,10 @@
 .workspace-panel h3 { font-size: 15px; font-weight: 650; margin-bottom: 5px; overflow-wrap: anywhere; }
 .workspace-note { font-size: 13px; line-height: 1.55; color: #565c4e; overflow-wrap: anywhere; }
 .workspace-note code { color: var(--ink); }
-.workspace-unframed { padding: 0; margin: 0; border: 0; }
 .workspace-field { display: grid; min-width: 0; gap: 5px; }
-.workspace-field label, .workspace-schema legend { font-size: 13px; font-weight: 650; }
-.workspace-schema { padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 7px; min-width: 0; }
-.workspace-schema legend { padding-inline: 5px; }
-.workspace-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.workspace-field label { font-size: 13px; font-weight: 650; }
 .workspace-field input, .workspace-field textarea, .workspace-field select { background: #fff; color: var(--ink); font: inherit; font-size: 1rem; width: 100%; min-width: 0; min-height: 48px; border: 1px solid #858879; border-radius: 6px; padding: 8px 10px; }
 .workspace-field textarea { resize: vertical; }
-.workspace-field input[type='file'] { font-size: .875rem; }
 .workspace-field .workspace-sql, .workspace-panel pre { font-family: ui-monospace, Consolas, monospace; line-height: 1.55; tab-size: 2; }
 .workspace-field .workspace-sql { background: #242720; color: #f4f2e9; border-color: #242720; }
 .workspace-panel pre { margin: 0; overflow: auto; max-height: 280px; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: #f4f4ec; border-radius: 6px; font-size: 12px; }
@@ -55,12 +50,26 @@
 .workspace-table th, .workspace-table td { border-top: 1px solid var(--line); white-space: nowrap; }
 .workspace-table th, .workspace-table em { color: #565c4e; }
 .workspace-page :focus-visible { outline: 2px solid #9b381c; outline-offset: 3px; }
+.workspace-snapshot { display: flex; flex-wrap: wrap; gap: 6px 18px; min-width: 0; border: 0; padding: 0; margin: 12px 0; }
+.workspace-snapshot legend { font-size: 13px; font-weight: 650; margin-bottom: 4px; }
+.workspace-snapshot label { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.workspace-snapshot input, .workspace-picker input { accent-color: #4a6546; }
+.workspace-picker { max-height: 420px; }
+.workspace-picker table { border-collapse: separate; border-spacing: 0; }
+.workspace-picker caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.workspace-picker thead { position: sticky; top: 0; z-index: 1; background: #f3f3eb; }
+.workspace-picker tbody th { white-space: nowrap; }
+.workspace-picker time { display: block; color: var(--muted); font-size: 11px; }
+.workspace-picker td:nth-child(3) { white-space: normal; min-width: 9rem; overflow-wrap: anywhere; }
+.workspace-selected-transaction { background: #edf1e5; }
+.workspace-relationships { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.workspace-relationships li { display: grid; gap: 3px; background: #f4f4ec; border-radius: 6px; padding: 7px 9px; font-size: 12px; overflow-wrap: anywhere; }
+.workspace-relationships li > span { color: var(--muted); }
 
 @media (max-width: 760px) {
   .workspace-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 420px) {
-  .workspace-fields { grid-template-columns: minmax(0, 1fr); }
   .workspace-header > .text-link { font-size: 11px; }
 }

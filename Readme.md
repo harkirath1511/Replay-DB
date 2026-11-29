@@ -118,48 +118,33 @@ The visual redesign adds no production dependencies or remote image/font require
 
 Use Node.js 22 or newer. Run `npm ci` and `npm run dev`, then open **Workspaces** from the navigation or visit `/workspaces`. The entire seeded workflow runs without a PostgreSQL service. For a production build, run `npm run build` followed by `npm start`.
 
-1. Choose a seeded case or import a synthetic case from the local inspector. Enter the public table and column names, select the parent key and matching child foreign key, and supply the failing SQL. **Use example SQL** fills in a query for the selected schema.
-2. Select **Verify and preview**. ReplayDB creates a fresh in-memory PostgreSQL database using PGlite and runs the query. To verify a duplicate join, the query must return twice the expected sum or count with two matching children and the expected result when one child is removed.
-3. Review the schema, rows, SQL and literals, description, and check. **Exact link payload** shows the full published document. Approve the preview and publish it. Share the workspace URL and save the private owner key separately. **Manage a published link** accepts both to revoke the URL later.
-4. A recipient opens the URL and selects **Run Query**. They can edit and rerun the SQL or select **Reset** to reopen the original query on a fresh database. Browser changes are local to each tab. The published starting point is immutable.
+1. Choose the demo or live ledger and select a recorded transaction. **Load more transactions** shows older entries. The list includes every captured transaction, including routine writes.
+2. Select **Create workspace preview**. ReplayDB generates fictional tables and rows, before and after snapshots, the ordered changes, discovered relationships, and starter SQL.
+3. Review the data and query context. **Exact link payload** shows the full document before you approve and publish it. Share the URL and save the private owner key separately. **Manage a published link** accepts both to revoke the URL later.
+4. A recipient opens the URL, switches between **Before transaction** and **After transaction**, and selects **Run Query**. They can edit and rerun the SQL in their own tab. **Reset** restores the original SQL and after snapshot.
 
-The public demo at `/workspaces/demo` has one ₹1,000 order with one successful and one failed attempt. Run the original query to get ₹2,000, then select **Load corrected SQL** and run it to get ₹1,000. The correction filters the joined attempts to successful payments.
+### Joined settlement demo
 
-### Supported reproductions
+In Workspaces, select **Simulate joined incident** to run and select transaction 402. It inserts a failed payment retry and updates a stored settlement total. The batch query joins orders, payment attempts, and merchants. It checks for a captured payment, filters inactive merchants and pending orders, and doubles one eligible order because both attempts reach the aggregate.
 
-This version covers aggregate overcounting from one parent joined to two matching children. The fixture has an integer primary key on each table, a required child foreign key, a numeric parent amount, and an optional nullable text status. The author query supports `SUM` of the parent amount or `COUNT` of the parent key with an `INNER JOIN` or `LEFT JOIN` on those keys. An optional child status filter can check for null or compare against `success`, `failed`, `sample_a`, or `sample_b`. Advanced schemas, composite keys, arbitrary author SQL, and other bug classes are outside this version's scope.
+On the resulting link or `/workspaces/demo`, run the original SQL before the transaction to get ₹1,000 and after it to get ₹2,000. **Load corrected SQL** uses an existence check for the captured payment and returns ₹1,000 after the retry. PostgreSQL runs both versions on the fictional data.
 
-The recipient can try read-only `SELECT` statements with joins, subqueries, common aggregates, and nonrecursive CTEs. Each tab runs PostgreSQL WASM in its own in-memory Web Worker. The runner limits SQL to 4,096 characters, output to 50 rows and 32 KiB, and each query to three seconds. Its reset stops the worker and discards the browser database.
+### Connect a live ledger
 
-### Inspect a private PostgreSQL case locally
+Configure the server with `REPLAYDB_WORKSPACE_LEDGER_URL` and `REPLAYDB_TRANSACTION_AUTHOR_KEY`. Use a read-only PostgreSQL role with `USAGE` on the `replaydb` schema and `SELECT` on `replaydb.replay_events`. The picker reads the ledger and PostgreSQL system catalogs. It reads selected transaction records with parameterized, time-limited queries.
 
-Use a read-only role with access to the specific tables. Set `REPLAYDB_SOURCE_URL` in your local shell for the inspector process. Keep that credential out of the web server environment. Save a private configuration file outside version control, using the names and key from the source database. The following shows the file format using fictional names and a fictional key.
+Set the author key to a random secret of at least 32 characters. An authorized user selects **Live ledger** and enters the team key once to load transactions. In production, serve the app over HTTPS and keep the private ledger URL in `REPLAYDB_WORKSPACE_LEDGER_URL`. Leave the legacy ledger connection `DATABASE_URL` unset on a public share host so the older forensic routes use their fictional data.
 
-```json
-{
-  "postgresSchema": "public",
-  "relationship": {
-    "parent": { "table": "orders", "key": "id", "amount": "total_amount" },
-    "child": { "table": "attempts", "key": "id", "foreignKey": "order_id", "status": "result" }
-  },
-  "parentKey": "42"
-}
-```
+### Replay scope
 
-```bash
-npm run workspace:inspect -- source-config.json synthetic-case.json
-```
+Generic links are labeled **Transaction replay**. They preserve captured changes, nulls, and matching keys on fictional values. ReplayDB discovers direct single-column foreign keys and qualified equality predicates in simple captured `JOIN ... ON` clauses. It marks illustrative rows generated for read-only tables whose records were outside the capture. Original SQL literals, later report queries, business expectations, and other join forms can require separate evidence. The starter SQL lets a developer inspect the generated relations in the browser. Existing published aggregate workspaces remain readable.
 
-The command runs fixed, parameterized reads in a read-only transaction with a two-second statement limit. It selects one parent and up to three matching children so it can reject larger cases. Its export contains only a version and a relationship pattern, including status equality or nulls when a status column was selected. Import that export in the author form. The application generates new IDs, amounts, and fictional status values for the public schema you enter. Use the generated status labels in the failing query instead of source literals.
-
-The inspector prints **Source confirmed locally** only when its fixed, unfiltered join doubles the selected source amount. The shared document reports **Reproduced on generated data**. The source evidence stays with the author, and the local result does not confirm an authored query that adds a status filter.
+The generator supports up to 40 captured changes, 10 tables, 24 columns per table, and 30 relationships per replay. The recipient's read-only PostgreSQL worker supports basic `SELECT` statements, joins, subqueries, aggregates, and nonrecursive CTEs. Each run is limited to three seconds, 50 result rows, and 32 KiB of output.
 
 ### Storage and privacy
 
-The web server verifies only the generated fixture. The recipient's query runs entirely in the browser. The share URL contains a random 192-bit identifier. The approved document contains the bug title and description, schema, synthetic rows, failing query, expected total, and generated verification results. It excludes local source configuration, source evidence, and owner credentials. Anyone with the URL can read or copy the approved document. Revocation prevents new retrievals from ReplayDB.
+The approved document contains synthetic table and column names, fictional snapshots and changes, available relationship context, and generated SQL. The source transaction ID, original schema and column names, original SQL text, raw rows, and team and owner keys stay outside the shared document. Anyone with the random 192-bit URL can read or copy the approved document. Revocation prevents new retrievals from ReplayDB.
 
 Published workspaces persist across server restarts in `.replaydb-workspaces/` by default. Set `REPLAYDB_WORKSPACE_DIR` to an absolute path on a writable persistent volume for deployment. Keep it outside directories served as static files. The server stores a hash of each owner key alongside its document. The key itself is shown on publication. Unpublished previews expire after 15 minutes and are held in the verification process, so keep preview and publish requests on the same server process.
 
-For a public share host, run the web app in standalone mode without connecting the existing ReplayDB ledger routes to a private database. Source inspection uses the separate local command. Keep source schema names, identifying strings, credentials, and private SQL out of the author form, including the title and description.
-
-Run `npm test` to exercise real PostgreSQL WASM reproduction and corrections, the single-child control, generated keys and constraints, unsupported inputs, publication approval, owner revocation, and independent viewer databases.
+Run `npm test` to exercise the joined incident, snapshot reconstruction, synthetic keys, publication approval, owner revocation, and isolated viewer databases.
