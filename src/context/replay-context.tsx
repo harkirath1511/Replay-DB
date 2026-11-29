@@ -95,7 +95,7 @@ export function ReplayProvider({ children }: { children: React.ReactNode }) {
       setNotice(
         actionName === "seed"
           ? "Demo restored to baseline transactions."
-          : "Rogue transaction 402 injected. Check Transactions or Studio to investigate."
+          : "Transaction 402 doubled a settlement rollup. Open Transactions to investigate."
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Action failed");

@@ -15,10 +15,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'inject_bug') {
-      const result = db.injectBugScenario();
+      const result = await db.injectBugScenario();
       return NextResponse.json({
         success: true,
-        message: 'Silent bug injected! Rogue Tx 402 set Alice balance to -$5,000.00 and marked account FRAUD & FROZEN.',
+        message: 'Transaction 402 ran the settlement batch. A payment retry doubled the stored rollup.',
         data: result,
       });
     }

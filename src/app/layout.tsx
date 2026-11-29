@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { ReplayProvider } from "@/context/replay-context";
-import { SiteHeader } from "@/components/navigation/site-header";
-import { SiteFooter } from "@/components/navigation/site-footer";
+import { AppShell } from "@/components/navigation/app-shell";
 
 export const metadata: Metadata = {
   title: "ReplayDB — Temporal Database Debugging & Time-Travel Replay",
@@ -18,13 +16,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <ReplayProvider>
-          <div className="min-h-screen flex flex-col justify-between">
-            <SiteHeader />
-            <div className="flex-1">{children}</div>
-            <SiteFooter />
-          </div>
-        </ReplayProvider>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

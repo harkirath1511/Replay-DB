@@ -6,26 +6,35 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run"
+    "test": "vitest run",
+    "workspace:inspect": "tsx scripts/inspect-workspace.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@vercel/blob": "2.9.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.468.0",
     "next": "^15.1.0",
+    "postgres": "^3.4.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "postgres": "^3.4.5",
-    "zod": "^3.24.1",
-    "lucide-react": "^0.468.0",
-    "clsx": "^2.1.1",
-    "tailwind-merge": "^2.6.0"
+    "tailwind-merge": "^2.6.0",
+    "zod": "^3.24.1"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    }
   },
   "devDependencies": {
-    "typescript": "^5.7.2",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
+    "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.16",
-    "autoprefixer": "^10.4.20",
+    "tsx": "4.23.15",
+    "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   }
 }

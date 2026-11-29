@@ -113,3 +113,34 @@ The homepage combines an ivory, sage, and orange editorial design with a lightwe
 Run `npm install` and `npm run dev`, then open the workspace from the homepage. The embedded demo works without PostgreSQL; its state is temporary and resets when the server restarts. The connection indicator distinguishes demo mode from a connected PostgreSQL instance. Use the **Reset demo** and **Simulate an incident** controls to explore the seeded scenario. Select transaction 402 on the timeline, then **Create a branch** to compare that moment without transaction 402. Later transactions can reintroduce values through their full row snapshots, so comparisons depend on the selected moment and omitted transactions.
 
 The visual redesign adds no production dependencies or remote image/font requirements.
+
+## Shareable Database Workspaces
+
+Use Node.js 22 or newer. Run `npm ci` and `npm run dev`, then open **Workspaces** from the navigation or visit `/workspaces`. The entire seeded workflow runs without a PostgreSQL service. For a production build, run `npm run build` followed by `npm start`.
+
+1. Select a transaction from ReplayDB’s built-in transaction history. **Load more transactions** shows older entries.
+2. Select **Create workspace preview**. ReplayDB generates fictional tables and rows, before and after snapshots, the ordered changes, discovered relationships, and starter SQL.
+3. Review the data and query context. **Exact link payload** shows the full document before you approve and publish it. Share the URL and save the private owner key separately. **Manage a published link** accepts both to revoke the URL later.
+4. A recipient opens the URL, switches between **Before transaction** and **After transaction**, and selects **Run Query**. They can edit and rerun the SQL in their own tab. **Reset** restores the original SQL and after snapshot.
+
+### Joined settlement demo
+
+In Workspaces, select **Simulate joined incident** to run and select transaction 402. It inserts a failed payment retry and updates a stored settlement total. The batch query joins orders, payment attempts, and merchants. It checks for a captured payment, filters inactive merchants and pending orders, and doubles one eligible order because both attempts reach the aggregate.
+
+On the resulting link, run the original SQL before the transaction to get ₹1,000 and after it to get ₹2,000. **Load corrected SQL** uses an existence check for the captured payment and returns ₹1,000 after the retry. PostgreSQL runs both versions on the fictional data.
+
+### Replay scope
+
+Generic links are labeled **Transaction replay**. They preserve captured changes, nulls, and matching keys on fictional values. ReplayDB discovers direct single-column foreign keys and qualified equality predicates in simple captured `JOIN ... ON` clauses. It marks illustrative rows generated for read-only tables whose records were outside the capture. Original SQL literals, later report queries, business expectations, and other join forms can require separate evidence. The starter SQL lets a developer inspect the generated relations in the browser. Existing published aggregate workspaces remain readable.
+
+The generator supports up to 40 captured changes, 10 tables, 24 columns per table, and 30 relationships per replay. The recipient's read-only PostgreSQL worker supports basic `SELECT` statements, joins, subqueries, aggregates, and nonrecursive CTEs. Each run is limited to three seconds, 50 result rows, and 32 KiB of output.
+
+### Storage and privacy
+
+The approved document contains synthetic table and column names, fictional snapshots and changes, available relationship context, and generated SQL. The source transaction ID, original schema and column names, original SQL text, raw rows, and owner keys stay outside the shared document. Anyone with the random 192-bit URL can read or copy the approved document. Revocation prevents new retrievals from ReplayDB.
+
+Published workspaces persist across server restarts. For a local or self-hosted server, ReplayDB writes to `.replaydb-workspaces/` and uses the server account’s local application data folder if the project directory is unavailable. Set `REPLAYDB_WORKSPACE_DIR` to an absolute path on a writable persistent volume for a self-hosted deployment. Keep it outside directories served as static files.
+
+On Vercel, connect a **private Vercel Blob store** to the project and enable it for the deployment environments you use. Redeploy so the function receives `BLOB_STORE_ID` for OIDC access or `BLOB_READ_WRITE_TOKEN`. ReplayDB saves previews privately so approval can finish on another function instance. Approvals expire after 15 minutes and Blob automatically removes the private drafts. Published records contain the hash of the owner key. Reads bypass Blob’s cache so a revoked link stops opening immediately. [Vercel private Blob setup](https://vercel.com/docs/vercel-blob/private-storage)
+
+Run `npm test` to exercise the joined incident, snapshot reconstruction, synthetic keys, publication approval, owner revocation, and isolated viewer databases.

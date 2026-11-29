@@ -122,7 +122,7 @@ describe('End-to-End Feature Verification Suite', () => {
   describe('Feature 5: Incident Injection & Transaction Forensics', () => {
     it('simulates Tx 402 incident and verifies atomic multi-table blast radius', async () => {
       // Inject rogue transaction 402
-      db.injectBugScenario();
+      await db.injectBugScenario();
 
       // Retrieve all events for Tx 402
       const { events: tx402Events } = await db.getEvents({ transactionId: '402' });
@@ -148,7 +148,7 @@ describe('End-to-End Feature Verification Suite', () => {
     });
 
     it('discovers temporal correlations near Tx 402', async () => {
-      db.injectBugScenario();
+      await db.injectBugScenario();
       const { events } = await db.getEvents({ limit: 1000 });
       const correlations = findTemporalCorrelations(events, '402', 10000);
 
@@ -161,7 +161,7 @@ describe('End-to-End Feature Verification Suite', () => {
   describe('Feature 6: Counterfactual Branching & Recovery Sandbox', () => {
     it('materializes clean recovery of balance by omitting Tx 402', async () => {
       // Inject bug first
-      db.injectBugScenario();
+      await db.injectBugScenario();
 
       const events = await db.getRecordEvents('users', '1');
       const has402 = events.some((e) => e.transactionId === '402');

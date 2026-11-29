@@ -30,6 +30,7 @@ export function SiteHeader() {
     { label: "Branches", href: "/branches" },
     { label: "Ledger", href: "/ledger" },
     { label: "Tables", href: "/tables" },
+    { label: "Workspaces", href: "/workspaces" },
   ];
 
   const isConnected = status?.database?.connected;
@@ -100,7 +101,7 @@ export function SiteHeader() {
           className="button outline small header-action-btn incident-btn"
           onClick={() => action("inject_bug")}
           disabled={busy}
-          title="Inject corrupted Tx 402 into the database"
+          title="Run the joined settlement incident in the demo ledger"
         >
           <Bug size={13} />
           <span>Simulate Bug</span>
