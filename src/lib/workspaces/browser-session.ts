@@ -1,4 +1,4 @@
-import type { Workspace } from './model';
+import type { PublishedWorkspace, Snapshot } from './transaction-model';
 import type { WorkerReply, WorkerRequest } from './query.worker';
 
 export class BrowserWorkspaceSession {
@@ -6,9 +6,9 @@ export class BrowserWorkspaceSession {
   private cancel?: (error: Error) => void;
   closed = false;
 
-  async open(workspace: Workspace) {
+  async open(workspace: PublishedWorkspace, snapshot: Snapshot = 'after') {
     try {
-      await this.send({ type: 'open', workspace }, 20_000, 'The browser database took too long to start. Try running again.');
+      await this.send({ type: 'open', workspace, snapshot }, 20_000, 'The browser database took too long to start. Try running again.');
     } catch (error) {
       this.close();
       throw error;

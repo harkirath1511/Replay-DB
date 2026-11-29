@@ -47,7 +47,7 @@ export type QueryResult = {
   matches: boolean;
 };
 
-export async function runViewerQuery(database: PGlite, input: string, expected: number): Promise<QueryResult> {
+export async function runViewerQuery(database: PGlite, input: string, expected?: number): Promise<QueryResult> {
   const query = boundedSelect(input);
   const result = await database.transaction(async (tx) => {
     await tx.exec(`SET TRANSACTION READ ONLY;

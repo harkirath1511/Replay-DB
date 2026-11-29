@@ -1,9 +1,10 @@
 import { openFixture } from './database';
-import type { Workspace } from './model';
+import { openTransactionFixture } from './transaction-database';
+import type { PublishedWorkspace, Snapshot } from './transaction-model';
 import { runViewerQuery, type QueryResult } from './viewer-query';
 
 export type WorkerRequest =
-  | { type: 'open'; workspace: Workspace }
+  | { type: 'open'; workspace: PublishedWorkspace; snapshot: Snapshot }
   | { type: 'query'; sql: string };
 
 export type WorkerReply =
@@ -12,15 +13,20 @@ export type WorkerReply =
   | { type: 'error'; message: string };
 
 let database: Awaited<ReturnType<typeof openFixture>> | undefined;
-let expected: number;
+let expected: number | undefined;
 
 self.addEventListener('message', async ({ data }: MessageEvent<WorkerRequest>) => {
   let reply: WorkerReply;
   if (data.type === 'open') {
     try {
-      const { schema, rows, check } = data.workspace;
-      database = await openFixture(schema, rows);
-      expected = check.expected;
+      const { workspace, snapshot } = data;
+      if (workspace.version === 1) {
+        database = await openFixture(workspace.schema, workspace.rows);
+        expected = workspace.check.expected;
+      } else {
+        database = await openTransactionFixture(workspace, snapshot);
+        expected = workspace.verification.kind === 'verified-demo-join' ? workspace.verification.expected : undefined;
+      }
       reply = { type: 'ready' };
     } catch {
       reply = { type: 'error', message: 'The browser database could not initialize. Reset and try again.' };

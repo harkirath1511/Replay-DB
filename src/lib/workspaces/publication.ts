@@ -1,21 +1,26 @@
-import { WorkspaceError, type Workspace, type WorkspaceInput } from './model';
+import { WorkspaceError, type WorkspaceInput } from './model';
 import { newToken, WorkspaceStore } from './store';
 import { verifyWorkspace } from './verify';
+import type { PublishedWorkspace } from './transaction-model';
 
 const PREVIEW_LIFETIME = 15 * 60 * 1_000;
 const PREVIEW_LIMIT = 128;
 
 export class WorkspacePublication {
-  private readonly pending = new Map<string, { workspace: Workspace; expires: number }>();
+  private readonly pending = new Map<string, { workspace: PublishedWorkspace; expires: number }>();
   private generating = false;
 
   constructor(private readonly store = new WorkspaceStore()) {}
 
-  async preview(input: WorkspaceInput) {
+  preview(input: WorkspaceInput) {
+    return this.prepare(() => verifyWorkspace(input));
+  }
+
+  async prepare<T extends PublishedWorkspace>(generate: () => Promise<T>) {
     if (this.generating) throw new WorkspaceError('Another workspace is being verified. Try again shortly.', 503);
     this.generating = true;
     try {
-      const workspace = await verifyWorkspace(input);
+      const workspace = await generate();
       const previewToken = newToken();
       for (const [token, preview] of this.pending) {
         if (preview.expires <= Date.now()) this.pending.delete(token);

@@ -1,17 +1,17 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import type { Workspace } from './model';
+import type { PublishedWorkspace } from './transaction-model';
 
 const tokenPattern = /^[a-zA-Z0-9_-]{32}$/;
 export const newToken = () => randomBytes(24).toString('base64url');
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
-type StoredWorkspace = { workspace: Workspace; ownerHash: string };
+type StoredWorkspace = { workspace: PublishedWorkspace; ownerHash: string };
 
 export class WorkspaceStore {
   constructor(private directory = resolve(process.env.REPLAYDB_WORKSPACE_DIR || '.replaydb-workspaces')) {}
 
-  async publish(workspace: Workspace) {
+  async publish(workspace: PublishedWorkspace) {
     const id = newToken();
     const ownerToken = newToken();
     const record: StoredWorkspace = { workspace, ownerHash: tokenHash(ownerToken) };

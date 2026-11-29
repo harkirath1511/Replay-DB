@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { ReplayEvent, MonitoredTableInfo, OperationType } from '../types/event';
+import { loadJoinDemo } from '../workspaces/join-demo';
 
 const DEFAULT_PG_URL = process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/replaydb';
 
@@ -7,6 +8,7 @@ class DataStore {
   private sql: postgres.Sql | null = null;
   private isConnected = false;
   private memoryEvents: ReplayEvent[] = [];
+  private demoIncident: ReplayEvent[] = [];
   private monitoredTables: Map<string, boolean> = new Map([
     ['users', true],
     ['accounts', true],
@@ -46,6 +48,14 @@ class DataStore {
       mode: this.isConnected ? 'live_postgres' : 'standalone_memory',
       url: this.isConnected ? DEFAULT_PG_URL.replace(/:[^:@]+@/, ':***@') : 'embedded-memory-ledger',
     };
+  }
+
+  public getDemoEvents() {
+    return this.memoryEvents.slice();
+  }
+
+  public getDemoIncidentId() {
+    return this.demoIncident[0]?.transactionId;
   }
 
   public async getMonitoredTables(): Promise<MonitoredTableInfo[]> {
@@ -136,12 +146,14 @@ class DataStore {
   }): Promise<{ events: ReplayEvent[]; total: number }> {
     if (this.isConnected && this.sql) {
       try {
+        const sql = this.sql;
         const conditions = [];
-        if (filter?.tableName) conditions.push(this.sql`table_name = ${filter.tableName}`);
-        if (filter?.recordPk) conditions.push(this.sql`record_pk = ${filter.recordPk}`);
-        if (filter?.transactionId) conditions.push(this.sql`transaction_id = ${filter.transactionId}`);
-        if (filter?.from) conditions.push(this.sql`recorded_at >= ${new Date(filter.from)}`);
-        if (filter?.to) conditions.push(this.sql`recorded_at <= ${new Date(filter.to)}`);
+        if (filter?.tableName) conditions.push(sql`table_name = ${filter.tableName}`);
+        if (filter?.recordPk) conditions.push(sql`record_pk = ${filter.recordPk}`);
+        if (filter?.transactionId) conditions.push(sql`transaction_id = ${filter.transactionId}`);
+        if (filter?.from) conditions.push(sql`recorded_at >= ${new Date(filter.from)}`);
+        if (filter?.to) conditions.push(sql`recorded_at <= ${new Date(filter.to)}`);
+        const where = conditions.reduce((clause, condition) => sql`${clause} AND ${condition}`, sql`TRUE`);
 
         const limit = filter?.limit ?? 100;
         const offset = filter?.offset ?? 0;
@@ -161,6 +173,7 @@ class DataStore {
             db_user as "dbUser",
             client_query as "clientQuery"
           FROM replaydb.replay_events
+          WHERE ${where}
           ORDER BY recorded_at ASC, event_id ASC
           LIMIT ${limit} OFFSET ${offset}
         `;
@@ -250,6 +263,7 @@ class DataStore {
    */
   public seedInitialDemoData() {
     this.memoryEvents = [];
+    this.demoIncident = [];
     this.nextEventId = 1000;
 
     const baseTime = new Date('2026-09-07T08:00:00.000Z').getTime();
@@ -373,7 +387,11 @@ class DataStore {
    * Injects the Buggy Transaction (Tx 402) described in PLAN.md Step 2:
    * Sets Alice balance improperly to -$5,000 and status to 'FRAUD' / 'OVERDRAWN'.
    */
-  public injectBugScenario() {
+  public async injectBugScenario() {
+    const ledger = this.memoryEvents;
+    const incident = await loadJoinDemo();
+    if (ledger !== this.memoryEvents) throw new Error('The demo was reset. Simulate the incident again.');
+    if (this.demoIncident.length) return { bugTransactionId: '402', injectedEvents: this.demoIncident };
     const bugTime = new Date('2026-09-07T09:30:14.102Z').toISOString();
 
     const bugEvent: ReplayEvent = {
@@ -406,7 +424,20 @@ class DataStore {
       clientQuery: "UPDATE accounts SET tier = 'FROZEN', credit_limit = 0 WHERE user_id = 1;",
     };
 
-    this.memoryEvents.push(bugEvent, sideEffectEvent);
+    const settlementEvents = incident.changes.map((change, index): ReplayEvent => {
+      const table = incident.tables.find((table) => table.name === change.table)!;
+      const row = (values: typeof change.before) => values && Object.fromEntries(table.columns.map((column, index) => [column.name, values[index]]));
+      return {
+        eventId: (++this.nextEventId).toString(), tableSchema: 'public', tableName: change.table,
+        recordPk: String(change.after?.[0]), operationType: change.operation,
+        oldState: row(change.before), newState: row(change.after), diffState: row(change.after),
+        transactionId: '402', recordedAt: new Date(new Date(bugTime).getTime() + 20 + index).toISOString(),
+        dbUser: 'settlement_demo',
+        clientQuery: change.operation === 'INSERT'
+          ? "INSERT INTO settlement_attempts (id, order_id, status) VALUES (402, 301, 'failed');"
+          : `UPDATE settlement_rollups SET total = (${incident.query.slice(0, -1)}) WHERE id = 501;`,
+      };
+    });
 
     // Follow-up valid transaction at 09:45 (Tx 415) to demonstrate downstream state evolution
     const downstreamTime = new Date('2026-09-07T09:45:00.000Z').toISOString();
@@ -424,11 +455,12 @@ class DataStore {
       dbUser: 'security_daemon',
       clientQuery: "UPDATE users SET status = 'LOCKED' WHERE id = 1 AND status = 'FRAUD';",
     };
-    this.memoryEvents.push(downstreamEvent);
+    this.demoIncident = [bugEvent, sideEffectEvent, ...settlementEvents, downstreamEvent];
+    this.memoryEvents.push(...this.demoIncident);
 
     return {
       bugTransactionId: '402',
-      injectedEvents: [bugEvent, sideEffectEvent, downstreamEvent],
+      injectedEvents: this.demoIncident,
     };
   }
 }
