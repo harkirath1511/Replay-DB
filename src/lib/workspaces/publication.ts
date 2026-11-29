@@ -1,0 +1,49 @@
+import { WorkspaceError, type Workspace, type WorkspaceInput } from './model';
+import { newToken, WorkspaceStore } from './store';
+import { verifyWorkspace } from './verify';
+
+const PREVIEW_LIFETIME = 15 * 60 * 1_000;
+const PREVIEW_LIMIT = 128;
+
+export class WorkspacePublication {
+  private readonly pending = new Map<string, { workspace: Workspace; expires: number }>();
+  private generating = false;
+
+  constructor(private readonly store = new WorkspaceStore()) {}
+
+  async preview(input: WorkspaceInput) {
+    if (this.generating) throw new WorkspaceError('Another workspace is being verified. Try again shortly.', 503);
+    this.generating = true;
+    try {
+      const workspace = await verifyWorkspace(input);
+      const previewToken = newToken();
+      for (const [token, preview] of this.pending) {
+        if (preview.expires <= Date.now()) this.pending.delete(token);
+      }
+      // Bound unapproved data in memory, even if authors abandon their drafts.
+      const oldest = this.pending.keys().next().value;
+      if (this.pending.size >= PREVIEW_LIMIT && oldest) this.pending.delete(oldest);
+      this.pending.set(previewToken, { workspace, expires: Date.now() + PREVIEW_LIFETIME });
+      return { workspace, previewToken };
+    } finally {
+      this.generating = false;
+    }
+  }
+
+  async publish(previewToken: string, approved: boolean) {
+    const preview = this.pending.get(previewToken);
+    if (!approved || !preview || preview.expires <= Date.now()) {
+      throw new WorkspaceError('A current, explicitly approved preview is required to publish.', 403);
+    }
+
+    // Consume the capability before writing so simultaneous requests cannot
+    // publish the same preview twice. A failed write can be retried.
+    this.pending.delete(previewToken);
+    try {
+      return await this.store.publish(preview.workspace);
+    } catch (error) {
+      if (this.pending.size < PREVIEW_LIMIT) this.pending.set(previewToken, preview);
+      throw error;
+    }
+  }
+}

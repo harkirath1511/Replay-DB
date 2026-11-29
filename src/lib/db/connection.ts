@@ -32,7 +32,7 @@ class DataStore {
       await client`SELECT 1 as alive`;
       this.sql = client;
       this.isConnected = true;
-      console.log('Successfully connected to live PostgreSQL instance:', DEFAULT_PG_URL);
+      console.log('Successfully connected to live PostgreSQL instance.');
     } catch (err) {
       this.isConnected = false;
       this.sql = null;
