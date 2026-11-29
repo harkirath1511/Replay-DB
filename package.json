@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",
+    "@vercel/blob": "2.9.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "next": "^15.1.0",
@@ -19,6 +20,11 @@
     "react-dom": "^19.0.0",
     "tailwind-merge": "^2.6.0",
     "zod": "^3.24.1"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    }
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

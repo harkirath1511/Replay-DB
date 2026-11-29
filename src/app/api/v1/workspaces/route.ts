@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { readWorkspaceBody, workspaceFailure, workspaceResponse } from '@/lib/workspaces/http';
 import { workspaceInput, WorkspaceError } from '@/lib/workspaces/model';
 import { WorkspacePublication } from '@/lib/workspaces/publication';
+import { workspaceTokenPattern } from '@/lib/workspaces/store';
 import { TRANSACTION_ID_PATTERN } from '@/lib/workspaces/transaction-model';
 import { listWorkspaceTransactions, prepareTransactionWorkspace } from '@/lib/workspaces/transaction-source';
 
@@ -13,7 +14,7 @@ const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('preview'), input: workspaceInput }).strict(),
   z.object({ action: z.literal('list-transactions'), source, before: txId.optional() }).strict(),
   z.object({ action: z.literal('preview-transaction'), source, id: txId }).strict(),
-  z.object({ action: z.literal('publish'), previewToken: z.string().length(32), approved: z.boolean() }).strict(),
+  z.object({ action: z.literal('publish'), previewToken: z.string().regex(workspaceTokenPattern), approved: z.boolean() }).strict(),
 ]);
 
 export async function POST(request: Request) {
