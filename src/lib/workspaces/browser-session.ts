@@ -8,7 +8,8 @@ export class BrowserWorkspaceSession {
 
   async open(workspace: PublishedWorkspace, snapshot: Snapshot = 'after') {
     try {
-      await this.send({ type: 'open', workspace, snapshot }, 20_000, 'The browser database took too long to start. Try running again.');
+      // A cold start downloads the PostgreSQL WASM and data before initialization.
+      await this.send({ type: 'open', workspace, snapshot }, 60_000, 'The browser database took too long to load. Try running again.');
     } catch (error) {
       this.close();
       throw error;
