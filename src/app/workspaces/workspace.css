@@ -67,7 +67,8 @@
 .workspace-assistant-sql { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .workspace-assistant-launcher { position: fixed; z-index: 20; right: clamp(14px, 3vw, 32px); bottom: max(20px, env(safe-area-inset-bottom)); display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid #ffc7a9; border-radius: 50%; background: #2b3025; color: #ffd7c1; box-shadow: 0 6px 22px #1f241c33; cursor: pointer; }
 .workspace-assistant-launcher:hover { background: #434b3b; }
-.workspace-assistant-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; box-sizing: border-box; width: min(100%, 540px); max-width: none; height: 100%; max-height: none; padding: 0; border: 0; border-inline-start: 1px solid var(--line); background: #f7f7f0; color: var(--ink); overflow: auto; }
+.workspace-assistant-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; box-sizing: border-box; width: min(100%, 540px); max-width: none; height: 100%; max-height: none; padding: 0; border: 0; border-inline-start: 1px solid var(--line); background: #f7f7f0; color: var(--ink); overflow: hidden; }
+.workspace-assistant-drawer[open], .workspace-assistant-thread { display: flex; flex-direction: column; }
 .workspace-assistant-drawer:modal { overscroll-behavior: contain; }
 .workspace-assistant-drawer::backdrop { background: #24272055; overflow: hidden; overscroll-behavior: contain; }
 .workspace-assistant-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 12px 16px; color: #f8f5e9; background: #2b3025; }
@@ -75,8 +76,15 @@
 .workspace-assistant-close { display: grid; place-items: center; color: inherit; background: transparent; border: 0; border-radius: 6px; width: 44px; height: 44px; cursor: pointer; }
 .workspace-assistant-close:hover { background: #ffffff18; }
 .workspace-assistant-close:focus-visible { outline-color: #ffd7c1; }
-.workspace-assistant-thread, .workspace-assistant-welcome { margin: 14px; }
-.workspace-assistant-reply { padding: 12px; border-radius: 8px; background: #edf1e5; }
+.workspace-assistant-thread, .workspace-chat-messages { flex: 1; min-height: 0; }
+.workspace-chat-messages { display: flex; flex-direction: column; gap: 14px; overflow: auto; overscroll-behavior: contain; padding: 16px; }
+.workspace-chat-topic { font-weight: 650; }
+.workspace-chat-question, .workspace-chat-answer { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.workspace-chat-question { justify-self: end; align-self: end; max-width: 88%; padding: 9px 12px; border-radius: 12px 12px 2px 12px; background: #2b3025; color: #f8f5e9; }
+.workspace-assistant-reply { padding: 12px; border-radius: 12px 12px 12px 2px; background: #edf1e5; }
+.workspace-chat-footer { flex: none; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.workspace-chat-composer { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.workspace-chat-progress { margin-bottom: 8px; }
 .workspace-page progress { width: 100%; accent-color: #4a6546; }
 
 @media (max-width: 760px) {

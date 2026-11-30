@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { assistantWorkspaceLimit } from '@/lib/workspaces/assistant-rate-window';
 import { openFixture } from '@/lib/workspaces/database';
 import { testWorkspaceFix } from '@/lib/workspaces/fix-check';
 import { loadJoinDemo } from '@/lib/workspaces/join-demo';
@@ -154,6 +155,31 @@ it('uses Groq structured output with the same approved evidence and response val
   }
 });
 
+it('answers a typed question and its follow-up using approved evidence', async () => {
+  const { id, ownerToken } = await new WorkspaceStore(directory).publish(workspace);
+  const route = { params: Promise.resolve({ id }) };
+  const first = 'Why was the order counted twice?';
+  const answerText = 'The JOIN matches two attempts for the same order.';
+  const post = (message: string, history: { question: string; answer: string }[] = []) => assistant.POST(new Request('http://localhost/assistant', {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, history }),
+  }), route);
+
+  provider.mockResolvedValueOnce(answer({ answer: answerText, references: ['sql:3'], suggestedSql: null }));
+  expect(await (await post(first)).json()).toEqual({
+    reply: { answer: answerText, suggestedSql: null, evidence: [{ ref: 'sql:3', detail: expect.stringContaining('JOIN settlement_attempts') }] },
+  });
+  provider.mockResolvedValueOnce(answer({ answer: 'Use EXISTS to preserve eligibility without repeating the order.', references: ['sql:3'], suggestedSql: diagnosis.suggestedSql }));
+  const followUp = 'How do I keep only eligible orders?';
+  const history = [{ question: first, answer: answerText }];
+  expect((await (await post(followUp, history)).json()).reply.suggestedSql).toBe(diagnosis.suggestedSql);
+  const payload = JSON.parse(JSON.parse(String(provider.mock.calls[1][1]?.body)).input);
+  expect(payload).toMatchObject({ question: followUp, history, evidence: { check: { expected: 1000, observed: 2000 } } });
+  expect(JSON.stringify(payload)).not.toContain(ownerToken);
+  expect((await post('api key: test-only-private-value')).status).toBe(400);
+  expect(provider).toHaveBeenCalledTimes(2);
+});
+
 it('rejects malformed or invented evidence, reports a provider failure, and rate-limits requests', async () => {
   const store = new WorkspaceStore(directory);
   const { id, ownerToken } = await store.publish(workspace);
@@ -162,10 +188,14 @@ it('rejects malformed or invented evidence, reports a provider failure, and rate
   provider.mockResolvedValueOnce(answer({ ...diagnosis, explanation: [{ text: 'Unknown row', references: ['row:settlement_orders:999', 'sql:3'] }] }));
   expect((await assistant.POST(ownedRequest(id, ownerToken), route)).status).toBe(502);
   expect((await assistant.POST(ownedRequest(id, ownerToken), route)).status).toBe(502);
+  provider.mockImplementation(async () => answer(diagnosis));
+  for (let i = 2; i < assistantWorkspaceLimit; i++) {
+    expect((await assistant.POST(ownedRequest(id, ownerToken), route)).status).toBe(200);
+  }
   const limited = await assistant.POST(ownedRequest(id, ownerToken), route);
   expect(limited.status).toBe(429);
   expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
-  expect(provider).toHaveBeenCalledTimes(2);
+  expect(provider).toHaveBeenCalledTimes(assistantWorkspaceLimit);
 
   const second = await store.publish(workspace);
   provider.mockResolvedValueOnce(new Response('private error details', { status: 401 }));

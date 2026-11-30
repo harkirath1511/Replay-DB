@@ -1,7 +1,7 @@
-import { buildAssistantEvidence, validateAssistantOutput } from '@/lib/workspaces/assistant-evidence';
-import { assistantConfigured, requestBugExplanation } from '@/lib/workspaces/assistant-provider';
+import { buildAssistantEvidence, chatRequestSchema, validateAssistantOutput, validateChatOutput } from '@/lib/workspaces/assistant-evidence';
+import { assistantConfigured, requestBugChat, requestBugExplanation } from '@/lib/workspaces/assistant-provider';
 import { assistantWindowMs, nextAssistantWindow, type AssistantWindow } from '@/lib/workspaces/assistant-rate-window';
-import { workspaceFailure, workspaceOwnerKey, workspaceResponse } from '@/lib/workspaces/http';
+import { readWorkspaceBody, workspaceFailure, workspaceOwnerKey, workspaceResponse } from '@/lib/workspaces/http';
 import { WorkspaceError } from '@/lib/workspaces/model';
 import { WorkspaceStore } from '@/lib/workspaces/store';
 import { hasReproduction } from '@/lib/workspaces/transaction-model';
@@ -66,19 +66,25 @@ export async function GET(request: Request, { params }: Route) {
 
 export async function POST(request: Request, { params }: Route) {
   try {
-    // The caller can only choose a published ID and present its owner key.
-    // A body is never needed, even to supply SQL or a model instruction.
-    await requireEmptyBody(request);
     const { id } = await params;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(26_000)]);
     const workspace = await ownedWorkspace(id, request);
     if (!hasReproduction(workspace)) throw new WorkspaceError('This workspace does not have a verified reproduction check.', 422);
     if (!assistantConfigured()) throw new WorkspaceError('The AI assistant is unavailable until a model provider is configured.', 503);
+    const isChat = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() === 'application/json';
+    const chat = isChat ? chatRequestSchema.safeParse(await readWorkspaceBody(request)) : null;
+    if (chat && !chat.success) throw new WorkspaceError('Send a short question about the replay without logs or credentials.');
+    if (!chat) await requireEmptyBody(request);
     const evidence = buildAssistantEvidence(workspace);
     if (!await reserveRequest(id, signal)) {
       const response = workspaceResponse({ error: 'The assistant reached its request limit. Try again in a minute.' }, 429);
       response.headers.set('Retry-After', String(Math.ceil((assistantWindowMs - Date.now() % assistantWindowMs) / 1_000)));
       return response;
+    }
+    if (chat?.success) {
+      const reply = validateChatOutput(await requestBugChat(evidence, chat.data, signal), evidence);
+      if (!reply) throw new WorkspaceError('The model did not return a usable reply. Try again.', 502);
+      return workspaceResponse({ reply });
     }
     const explanation = validateAssistantOutput(await requestBugExplanation(evidence, signal), evidence);
     if (!explanation) throw new WorkspaceError('The model did not return a usable explanation. Try again.', 502);

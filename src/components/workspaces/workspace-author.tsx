@@ -182,7 +182,7 @@ export function WorkspaceAuthor({ assistantConfigured }: { assistantConfigured: 
         {preview ? <WorkspaceAssistant key={preview.previewToken} workspace={preview.workspace} configured={assistantConfigured} revoked={false} />
           : completed ? <WorkspaceAssistant key={completed.link.id} workspace={completed.workspace} link={completed.link}
             configured={assistantConfigured} revoked={revoked} />
-          : <p className="workspace-note workspace-assistant-welcome">Create a workspace preview with a reproduced bug to get started.</p>}
+          : <WorkspaceAssistant configured={assistantConfigured} revoked={false} />}
       </WorkspaceAssistantLauncher>
     </main>
   );

@@ -1,15 +1,15 @@
 'use client';
 
-import { BotMessageSquare, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { BugExplanation } from '@/lib/workspaces/assistant-evidence';
+import { BotMessageSquare, Send, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { ChatReply } from '@/lib/workspaces/assistant-evidence';
 import { BrowserWorkspaceSession } from '@/lib/workspaces/browser-session';
 import { testWorkspaceFix, type FixCheck } from '@/lib/workspaces/fix-check';
 import { hasReproduction, type PublishedWorkspace } from '@/lib/workspaces/transaction-model';
-import { ReproductionCheck, TransactionCheck } from './workspace-details';
 import type { PublishedLink } from './workspace-owner';
 
-type Activity = 'Explaining the bug' | 'Testing the suggested SQL';
+type Activity = 'Waiting for a reply' | 'Testing the suggested SQL';
+type Turn = { question: string; reply: ChatReply; checks?: FixCheck[] };
 
 export function WorkspaceAssistantLauncher({ children }: { children: ReactNode }) {
   const id = useId();
@@ -35,21 +35,27 @@ export function WorkspaceAssistantLauncher({ children }: { children: ReactNode }
 }
 
 export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
-  workspace: PublishedWorkspace; link?: PublishedLink; configured: boolean; revoked: boolean;
+  workspace?: PublishedWorkspace; link?: PublishedLink; configured: boolean; revoked: boolean;
 }) {
-  const title = useId();
-  const [explanation, setExplanation] = useState<BugExplanation>();
-  const [checks, setChecks] = useState<FixCheck[]>();
+  const inputId = useId();
+  const [draft, setDraft] = useState('');
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [pendingQuestion, setPendingQuestion] = useState('');
   const [activity, setActivity] = useState<Activity>();
   const [error, setError] = useState('');
+  const end = useRef<HTMLDivElement | null>(null);
   const operation = useRef<AbortController | null>(null);
   const session = useRef<BrowserWorkspaceSession | null>(null);
-  const verified = hasReproduction(workspace);
+  const verified = workspace && hasReproduction(workspace) ? workspace : undefined;
 
   useEffect(() => () => {
     operation.current?.abort();
     session.current?.close();
   }, []);
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' });
+  }, [turns, pendingQuestion]);
 
   async function perform(label: Activity, action: (signal: AbortSignal) => Promise<void>) {
     if (operation.current) return;
@@ -57,7 +63,6 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
     operation.current = controller;
     setActivity(label);
     setError('');
-    setChecks(undefined);
     try {
       await action(controller.signal);
     } catch (error) {
@@ -68,81 +73,115 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
     }
   }
 
-  function explain() {
-    if (!verified || !link || !configured || revoked) return;
-    void perform('Explaining the bug', async (signal) => {
-      setExplanation(undefined);
-      const response = await fetch(`/api/v1/workspaces/${link.id}/assistant`, {
-        method: 'POST', headers: { Authorization: `Bearer ${link.ownerToken}` },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(29_000)]),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.explanation) throw new Error(data?.error || 'The assistant could not explain this bug. Try again.');
-      if (!signal.aborted) setExplanation(data.explanation);
+  function send(value: string) {
+    const question = value.trim();
+    if (!question || !verified || !link || !configured || revoked || operation.current) return;
+    setDraft('');
+    setPendingQuestion(question);
+    void perform('Waiting for a reply', async (signal) => {
+      try {
+        const history = turns.slice(-3).map(({ question, reply }) => ({ question, answer: reply.answer.replace(/\s+/g, ' ') }));
+        const response = await fetch(`/api/v1/workspaces/${link.id}/assistant`, {
+          method: 'POST', headers: { Authorization: `Bearer ${link.ownerToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: question, history }), signal: AbortSignal.any([signal, AbortSignal.timeout(29_000)]),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.reply) throw new Error(data?.error || 'The assistant could not reply. Try again.');
+        if (!signal.aborted) setTurns((previous) => [...previous, { question, reply: data.reply }]);
+      } catch (error) {
+        if (!signal.aborted) setDraft((current) => current || question);
+        throw error;
+      } finally {
+        if (!signal.aborted) setPendingQuestion('');
+      }
     });
   }
 
-  function testFix() {
-    if (!verified || !explanation || revoked) return;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    send(draft);
+  }
+
+  function testFix(index: number, sql: string) {
+    if (!verified || revoked) return;
     void perform('Testing the suggested SQL', async (signal) => {
-      const result = await testWorkspaceFix(workspace, explanation.suggestedSql, async (fixture, sql) => {
+      const checks = await testWorkspaceFix(verified, sql, async (fixture, candidate) => {
         signal.throwIfAborted();
         const current = new BrowserWorkspaceSession();
         session.current = current;
         try {
           await current.openFixture(fixture);
           signal.throwIfAborted();
-          return await current.run(sql);
+          return await current.run(candidate);
         } finally {
           current.close();
           session.current = null;
         }
       });
-      if (!signal.aborted) setChecks(result);
+      if (!signal.aborted) setTurns((previous) => previous.map((turn, i) => i === index ? { ...turn, checks } : turn));
     });
   }
 
   const unavailable = revoked ? 'This workspace has been revoked.'
-    : !verified ? 'Explanation is unavailable until the workspace has a verified reproduction check.'
-    : !link ? 'Review and publish this workspace to enable Explain This Bug.'
-    : !configured ? 'The AI assistant is unavailable. A model provider has not been configured.' : '';
-  const passed = checks?.every(({ result }) => result?.matches);
-  const currency = workspace.version === 2 || workspace.check.kind === 'sum-parent-once';
-  const display = (value: string | number) => currency && /^-?\d+(\.\d+)?$/.test(String(value))
-    ? `₹${Number(value).toLocaleString('en-IN')}` : value;
+    : !verified ? 'Create a workspace preview with a reproduced bug to start chatting.'
+    : !link ? 'Publish the reviewed workspace to start chatting about this bug.'
+    : !configured ? 'Set GROQ_API_KEY on the server to enable chat.' : '';
+  const currency = workspace?.version === 2 || workspace?.check.kind === 'sum-parent-once';
 
   return (
-    <section className="workspace-panel workspace-stack workspace-assistant-thread" aria-labelledby={title}>
-      <h2 id={title}>Workspace reproduction</h2>
-      <div><h3>{workspace.title}</h3>{workspace.version === 1 ? <ReproductionCheck workspace={workspace} /> : <TransactionCheck workspace={workspace} />}</div>
-      <div className={explanation ? 'workspace-assistant-sql' : undefined}>
-        <div><h3>Original SQL</h3><pre>{workspace.query}</pre></div>
-        {explanation && <div><h3>Suggested SQL</h3><pre>{explanation.suggestedSql}</pre></div>}
-      </div>
-      {unavailable ? <p className="workspace-note">{unavailable}</p> : (
-        <>
-          <p className="workspace-note">This sends the approved fictional rows, relevant schema, original SQL, and reproduction result to the model provider.</p>
-          <div className="workspace-actions"><button type="button" className="button dark" onClick={explain} disabled={Boolean(activity)}>Explain This Bug</button></div>
-        </>
-      )}
-      {explanation && (
-        <div className="workspace-stack workspace-assistant-reply">
-          <div><h3>What happened</h3><p className="workspace-note">{explanation.observedFailure}</p></div>
-          <div><h3>How the query produced it</h3>
-            <ul className="workspace-relationships">{explanation.explanation.map(({ text, evidence }, index) => (
-              <li key={index}><p>{text}</p>{evidence.map(({ ref, detail }) => <code key={ref}>{detail}</code>)}</li>
-            ))}</ul>
+    <section className="workspace-assistant-thread" aria-label="Chat about the workspace">
+      <div className="workspace-chat-messages" role="log" aria-label="Conversation">
+        {workspace && <p className="workspace-note workspace-chat-topic">{workspace.title}</p>}
+        {!turns.length && !pendingQuestion && <div className="workspace-stack">
+          <p className="workspace-note">{unavailable || 'Ask about the query, the generated rows, or a possible fix.'}</p>
+          {!unavailable && <div><button type="button" className="button outline" disabled={Boolean(activity)}
+            onClick={() => send('Explain this bug and suggest a fix I can test.')}>Explain This Bug</button></div>}
+        </div>}
+        {turns.map(({ question, reply, checks }, index) => (
+          <div className="workspace-stack" key={index}>
+            <p className="workspace-chat-question">{question}</p>
+            <div className="workspace-panel workspace-stack workspace-assistant-reply">
+              <p className="workspace-chat-answer">{reply.answer}</p>
+              {reply.evidence.length > 0 && <details className="workspace-disclosure"><summary>Evidence</summary>
+                <ul className="workspace-relationships">{reply.evidence.map(({ ref, detail }) => <li key={ref}><code>{detail}</code></li>)}</ul>
+              </details>}
+              {reply.suggestedSql && <>
+                <details className="workspace-disclosure"><summary>Compare SQL</summary>
+                  <div className="workspace-assistant-sql"><div><h3>Original SQL</h3><pre>{workspace?.query}</pre></div>
+                    <div><h3>Suggested SQL</h3><pre>{reply.suggestedSql}</pre></div></div>
+                </details>
+                <div><button type="button" className="button orange" onClick={() => testFix(index, reply.suggestedSql!)}
+                  disabled={Boolean(activity) || revoked}>Test Suggested Fix</button></div>
+              </>}
+              {checks && <ChatFixResults checks={checks} currency={currency} />}
+            </div>
           </div>
-          <div><h3>Why the change could help</h3><p className="workspace-note">{explanation.whyItHelps}</p></div>
-          {explanation.uncertainties.length > 0 && <div><h3>Uncertainty</h3><ul className="workspace-relationships">{explanation.uncertainties.map((text, index) => <li key={index}>{text}</li>)}</ul></div>}
-          {!checks && <p className="workspace-note">The suggested query has yet to be tested.</p>}
-          <div className="workspace-actions"><button type="button" className="button orange" onClick={testFix} disabled={Boolean(activity) || revoked}>Test Suggested Fix</button></div>
-        </div>
-      )}
-      {activity && <div className="workspace-stack"><span className="workspace-note">{activity}…</span><progress aria-label={activity} /></div>}
-      {error && <p className="workspace-feedback workspace-error" role="alert">{error}</p>}
-      <p className="workspace-status" role="status">{checks ? (passed ? 'Passed on both fixtures.' : 'Failed the workspace check.') : explanation && !activity ? 'Explanation ready.' : ''}</p>
-      {checks && <div className="workspace-table-wrap" tabIndex={0} role="region" aria-label="Suggested fix results">
+        ))}
+        {pendingQuestion && <p className="workspace-chat-question">{pendingQuestion}</p>}
+        <div ref={end} />
+      </div>
+      <div className="workspace-chat-footer">
+        {activity && <div className="workspace-chat-progress"><span className="workspace-note">{activity}…</span><progress aria-label={activity} /></div>}
+        {error && <p className="workspace-feedback workspace-error" role="alert">{error}</p>}
+        <form className="workspace-field workspace-chat-composer" onSubmit={submit}>
+          <label className="sr-only" htmlFor={inputId}>Message</label>
+          <input id={inputId} type="text" autoComplete="off" maxLength={400} placeholder="Ask about this bug…" value={draft}
+            onChange={(event) => setDraft(event.target.value)} disabled={Boolean(unavailable)} required />
+          <button type="submit" className="button dark" disabled={Boolean(unavailable || activity) || !draft.trim()}>
+            <Send size={15} aria-hidden="true" /> Send
+          </button>
+        </form>
+      </div>
+    </section>
+  );
+}
+
+function ChatFixResults({ checks, currency }: { checks: FixCheck[]; currency: boolean }) {
+  const display = (value: string | number) => currency && /^-?\d+(\.\d+)?$/.test(String(value))
+    ? `₹${Number(value).toLocaleString('en-IN')}` : value;
+  return <>
+      <p className="workspace-status" role="status">{checks.every(({ result }) => result?.matches) ? 'Passed on both fixtures.' : 'Failed the workspace check.'}</p>
+      <div className="workspace-table-wrap" tabIndex={0} role="region" aria-label="Suggested fix results">
         <table className="workspace-table">
           <caption>Suggested fix results</caption>
           <thead><tr><th scope="col">Fixture</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Check</th></tr></thead>
@@ -152,7 +191,6 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
             return <tr key={label}><th scope="row">{label}</th><td>{display(expected)}</td><td>{actual ?? error}</td><td>{result?.matches ? 'Pass' : 'Fail'}</td></tr>;
           })}</tbody>
         </table>
-      </div>}
-    </section>
-  );
+      </div>
+    </>;
 }

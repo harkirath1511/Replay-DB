@@ -90,8 +90,12 @@ it('shares assistant limits across hosted instances without racing overwrites', 
   const reservations = await Promise.all(Array.from({ length: 3 }, () => (
     new WorkspaceStore().hosted!.reserveAssistantRequest(id, 1, AbortSignal.timeout(5_000))
   )));
-  expect(reservations.filter(Boolean)).toHaveLength(2);
-  for (let i = 0; i < 10; i++) {
+  expect(reservations.filter(Boolean)).toHaveLength(3);
+  for (let i = 3; i < 6; i++) {
+    expect(await new WorkspaceStore().hosted!.reserveAssistantRequest(id, 1, AbortSignal.timeout(5_000))).toBe(true);
+  }
+  expect(await new WorkspaceStore().hosted!.reserveAssistantRequest(id, 1, AbortSignal.timeout(5_000))).toBe(false);
+  for (let i = 0; i < 6; i++) {
     expect(await new WorkspaceStore().hosted!.reserveAssistantRequest(newToken(), 1, AbortSignal.timeout(5_000))).toBe(true);
   }
   expect(await new WorkspaceStore().hosted!.reserveAssistantRequest(newToken(), 1, AbortSignal.timeout(5_000))).toBe(false);
