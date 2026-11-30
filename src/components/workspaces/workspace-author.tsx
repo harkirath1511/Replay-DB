@@ -3,7 +3,7 @@
 import { FlaskConical, Link2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { hasReproduction, type PublishedWorkspace, type TransactionPage, type TransactionWorkspace } from '@/lib/workspaces/transaction-model';
-import { WorkspaceAssistant } from './workspace-assistant';
+import { WorkspaceAssistant, WorkspaceAssistantLauncher } from './workspace-assistant';
 import { TransactionCheck, TransactionDetails } from './workspace-details';
 import { WorkspaceOwner, type PublishedLink } from './workspace-owner';
 
@@ -166,14 +166,11 @@ export function WorkspaceAuthor({ assistantConfigured }: { assistantConfigured: 
               </div>
               <div className="workspace-actions"><button type="submit" className="button dark" disabled={busy}><Link2 size={16} aria-hidden="true" /> Publish workspace</button></div>
               {hasReproduction(preview.workspace) && <p className="workspace-note">{assistantConfigured
-                ? 'Publish this reviewed reproduction to enable Explain This Bug for the owner.'
+                ? 'After publishing, open the chat icon to explain this reproduction.'
                 : 'The AI assistant is unavailable. A model provider has not been configured.'}</p>}
               {publishError && <p className="workspace-feedback workspace-error" role="alert">{publishError}</p>}
             </form>
           </section>
-        ) : completed ? (
-          <WorkspaceAssistant key={completed.link.id} workspace={completed.workspace} link={completed.link}
-            configured={assistantConfigured} revoked={revoked} />
         ) : (
           <section className="workspace-panel workspace-stack" aria-labelledby="before-sharing-heading">
             <h2 id="before-sharing-heading">What the developer receives</h2>
@@ -181,6 +178,12 @@ export function WorkspaceAuthor({ assistantConfigured }: { assistantConfigured: 
           </section>
         )}
       </div>
+      <WorkspaceAssistantLauncher>
+        {preview ? <WorkspaceAssistant key={preview.previewToken} workspace={preview.workspace} configured={assistantConfigured} revoked={false} />
+          : completed ? <WorkspaceAssistant key={completed.link.id} workspace={completed.workspace} link={completed.link}
+            configured={assistantConfigured} revoked={revoked} />
+          : <p className="workspace-note workspace-assistant-welcome">Create a workspace preview with a reproduced bug to get started.</p>}
+      </WorkspaceAssistantLauncher>
     </main>
   );
 }

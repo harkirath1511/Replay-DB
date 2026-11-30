@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { BotMessageSquare, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { BugExplanation } from '@/lib/workspaces/assistant-evidence';
 import { BrowserWorkspaceSession } from '@/lib/workspaces/browser-session';
 import { testWorkspaceFix, type FixCheck } from '@/lib/workspaces/fix-check';
@@ -10,8 +11,31 @@ import type { PublishedLink } from './workspace-owner';
 
 type Activity = 'Explaining the bug' | 'Testing the suggested SQL';
 
+export function WorkspaceAssistantLauncher({ children }: { children: ReactNode }) {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button type="button" className="workspace-assistant-launcher" aria-label="Chat with AI about this bug"
+        aria-haspopup="dialog" aria-controls={id} title="Chat with AI about this bug" onClick={() => dialog.current?.showModal()}>
+        <BotMessageSquare size={25} aria-hidden="true" />
+      </button>
+      <dialog id={id} ref={dialog} className="workspace-assistant-drawer" aria-labelledby={`${id}-title`}>
+        <header className="workspace-assistant-header">
+          <BotMessageSquare size={22} aria-hidden="true" />
+          <h1 id={`${id}-title`}>Chat with AI</h1>
+          <form method="dialog">
+            <button type="submit" className="workspace-assistant-close" aria-label="Close AI chat"><X size={21} aria-hidden="true" /></button>
+          </form>
+        </header>
+        {children}
+      </dialog>
+    </>
+  );
+}
+
 export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
-  workspace: PublishedWorkspace; link: PublishedLink; configured: boolean; revoked: boolean;
+  workspace: PublishedWorkspace; link?: PublishedLink; configured: boolean; revoked: boolean;
 }) {
   const title = useId();
   const [explanation, setExplanation] = useState<BugExplanation>();
@@ -45,7 +69,7 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
   }
 
   function explain() {
-    if (!verified || !configured || revoked) return;
+    if (!verified || !link || !configured || revoked) return;
     void perform('Explaining the bug', async (signal) => {
       setExplanation(undefined);
       const response = await fetch(`/api/v1/workspaces/${link.id}/assistant`, {
@@ -80,6 +104,7 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
 
   const unavailable = revoked ? 'This workspace has been revoked.'
     : !verified ? 'Explanation is unavailable until the workspace has a verified reproduction check.'
+    : !link ? 'Review and publish this workspace to enable Explain This Bug.'
     : !configured ? 'The AI assistant is unavailable. A model provider has not been configured.' : '';
   const passed = checks?.every(({ result }) => result?.matches);
   const currency = workspace.version === 2 || workspace.check.kind === 'sum-parent-once';
@@ -87,8 +112,8 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
     ? `₹${Number(value).toLocaleString('en-IN')}` : value;
 
   return (
-    <section className="workspace-panel workspace-stack" aria-labelledby={title}>
-      <h2 id={title}>Bug assistant</h2>
+    <section className="workspace-panel workspace-stack workspace-assistant-thread" aria-labelledby={title}>
+      <h2 id={title}>Workspace reproduction</h2>
       <div><h3>{workspace.title}</h3>{workspace.version === 1 ? <ReproductionCheck workspace={workspace} /> : <TransactionCheck workspace={workspace} />}</div>
       <div className={explanation ? 'workspace-assistant-sql' : undefined}>
         <div><h3>Original SQL</h3><pre>{workspace.query}</pre></div>
@@ -101,7 +126,7 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
         </>
       )}
       {explanation && (
-        <div className="workspace-stack">
+        <div className="workspace-stack workspace-assistant-reply">
           <div><h3>What happened</h3><p className="workspace-note">{explanation.observedFailure}</p></div>
           <div><h3>How the query produced it</h3>
             <ul className="workspace-relationships">{explanation.explanation.map(({ text, evidence }, index) => (

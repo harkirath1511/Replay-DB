@@ -45,6 +45,7 @@ beforeAll(async () => {
   vi.stubEnv('VERCEL', undefined);
   vi.stubEnv('BLOB_STORE_ID', undefined);
   vi.stubEnv('BLOB_READ_WRITE_TOKEN', undefined);
+  vi.stubEnv('GROQ_API_KEY', undefined);
   vi.stubEnv('OPENAI_API_KEY', 'test-only-model-key');
   vi.stubEnv('REPLAYDB_OPENAI_MODEL', 'test-model');
   assistant = await import('@/app/api/v1/workspaces/[id]/assistant/route');
@@ -130,6 +131,27 @@ it('denies unpublished, unauthenticated, mismatched-owner, and revoked requests 
   await expect(store.revoke(id, ownerToken)).resolves.toBe(true);
   expect((await assistant.POST(ownedRequest(id, ownerToken), route)).status).toBe(404);
   expect(provider).not.toHaveBeenCalled();
+});
+
+it('uses Groq structured output with the same approved evidence and response validation', async () => {
+  vi.stubEnv('GROQ_API_KEY', 'test-only-groq-key');
+  vi.stubEnv('REPLAYDB_GROQ_MODEL', undefined);
+  try {
+    const { id, ownerToken } = await new WorkspaceStore(directory).publish(workspace);
+    provider.mockResolvedValue(Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(diagnosis) } }] }));
+    const response = await assistant.POST(ownedRequest(id, ownerToken), { params: Promise.resolve({ id }) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).explanation.suggestedSql).toBe(diagnosis.suggestedSql);
+    const [url, init] = provider.mock.calls[0];
+    expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
+    const request = JSON.parse(String(init?.body));
+    expect(request).toMatchObject({ model: 'openai/gpt-oss-20b', response_format: { type: 'json_schema', json_schema: { strict: true } } });
+    expect(JSON.parse(request.messages[1].content).check).toMatchObject({ expected: 1000, observed: 2000 });
+    expect(request).not.toHaveProperty('tools');
+    expect(String(init?.body)).not.toContain(ownerToken);
+  } finally {
+    vi.stubEnv('GROQ_API_KEY', undefined);
+  }
 });
 
 it('rejects malformed or invented evidence, reports a provider failure, and rate-limits requests', async () => {
