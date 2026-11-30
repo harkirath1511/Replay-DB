@@ -1,7 +1,7 @@
 'use client';
 
 import { BotMessageSquare, Send, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react';
 import type { ChatReply } from '@/lib/workspaces/assistant-evidence';
 import { BrowserWorkspaceSession } from '@/lib/workspaces/browser-session';
 import { testWorkspaceFix, type FixCheck } from '@/lib/workspaces/fix-check';
@@ -34,11 +34,11 @@ export function WorkspaceAssistantLauncher({ children }: { children: ReactNode }
   );
 }
 
-export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
+export function WorkspaceAssistant({ workspace, link, configured, revoked, draft, setDraft }: {
   workspace?: PublishedWorkspace; link?: PublishedLink; configured: boolean; revoked: boolean;
+  draft: string; setDraft: Dispatch<SetStateAction<string>>;
 }) {
   const inputId = useId();
-  const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pendingQuestion, setPendingQuestion] = useState('');
   const [activity, setActivity] = useState<Activity>();
@@ -132,10 +132,10 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
     <section className="workspace-assistant-thread" aria-label="Chat about the workspace">
       <div className="workspace-chat-messages" role="log" aria-label="Conversation">
         {workspace && <p className="workspace-note workspace-chat-topic">{workspace.title}</p>}
-        {!turns.length && !pendingQuestion && <div className="workspace-stack">
-          <p className="workspace-note">{unavailable || 'Ask about the query, the generated rows, or a possible fix.'}</p>
-          {!unavailable && <div><button type="button" className="button outline" disabled={Boolean(activity)}
-            onClick={() => send('Explain this bug and suggest a fix I can test.')}>Explain This Bug</button></div>}
+        {!turns.length && !pendingQuestion && !unavailable && <div className="workspace-stack">
+          <p className="workspace-note">Ask about the query, the generated rows, or a possible fix.</p>
+          <div><button type="button" className="button outline" disabled={Boolean(activity)}
+            onClick={() => send('Explain this bug and suggest a fix I can test.')}>Explain This Bug</button></div>
         </div>}
         {turns.map(({ question, reply, checks }, index) => (
           <div className="workspace-stack" key={index}>
@@ -161,12 +161,13 @@ export function WorkspaceAssistant({ workspace, link, configured, revoked }: {
         <div ref={end} />
       </div>
       <div className="workspace-chat-footer">
+        {unavailable && <p id={`${inputId}-availability`} className="workspace-note">{unavailable}</p>}
         {activity && <div className="workspace-chat-progress"><span className="workspace-note">{activity}…</span><progress aria-label={activity} /></div>}
         {error && <p className="workspace-feedback workspace-error" role="alert">{error}</p>}
         <form className="workspace-field workspace-chat-composer" onSubmit={submit}>
           <label className="sr-only" htmlFor={inputId}>Message</label>
           <input id={inputId} type="text" autoComplete="off" maxLength={400} placeholder="Ask about this bug…" value={draft}
-            onChange={(event) => setDraft(event.target.value)} disabled={Boolean(unavailable)} required />
+            onChange={(event) => setDraft(event.target.value)} aria-describedby={unavailable ? `${inputId}-availability` : undefined} required />
           <button type="submit" className="button dark" disabled={Boolean(unavailable || activity) || !draft.trim()}>
             <Send size={15} aria-hidden="true" /> Send
           </button>

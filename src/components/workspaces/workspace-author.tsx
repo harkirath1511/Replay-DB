@@ -30,6 +30,7 @@ export function WorkspaceAuthor({ assistantConfigured }: { assistantConfigured: 
   const [activity, setActivity] = useState('Loading transactions…');
   const [error, setError] = useState('');
   const [publishError, setPublishError] = useState('');
+  const [chatDraft, setChatDraft] = useState('');
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const busy = Boolean(activity);
 
@@ -179,10 +180,11 @@ export function WorkspaceAuthor({ assistantConfigured }: { assistantConfigured: 
         )}
       </div>
       <WorkspaceAssistantLauncher>
-        {preview ? <WorkspaceAssistant key={preview.previewToken} workspace={preview.workspace} configured={assistantConfigured} revoked={false} />
+        {preview ? <WorkspaceAssistant key={preview.previewToken} workspace={preview.workspace} configured={assistantConfigured}
+          revoked={false} draft={chatDraft} setDraft={setChatDraft} />
           : completed ? <WorkspaceAssistant key={completed.link.id} workspace={completed.workspace} link={completed.link}
-            configured={assistantConfigured} revoked={revoked} />
-          : <WorkspaceAssistant configured={assistantConfigured} revoked={false} />}
+            configured={assistantConfigured} revoked={revoked} draft={chatDraft} setDraft={setChatDraft} />
+          : <WorkspaceAssistant configured={assistantConfigured} revoked={false} draft={chatDraft} setDraft={setChatDraft} />}
       </WorkspaceAssistantLauncher>
     </main>
   );
