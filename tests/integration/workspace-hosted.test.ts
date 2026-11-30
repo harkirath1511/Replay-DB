@@ -84,3 +84,16 @@ it('requires a fresh approval after the hosted preview expires', async () => {
   await expect(new WorkspacePublication().publish(previewToken, true)).rejects.toMatchObject({ status: 403 });
   expect([...objects.keys()].some((path) => path.includes('/published/'))).toBe(false);
 });
+
+it('shares assistant limits across hosted instances without racing overwrites', async () => {
+  const id = newToken();
+  const reservations = await Promise.all(Array.from({ length: 3 }, () => (
+    new WorkspaceStore().hosted!.reserveAssistantRequest(id, 1, AbortSignal.timeout(5_000))
+  )));
+  expect(reservations.filter(Boolean)).toHaveLength(2);
+  for (let i = 0; i < 10; i++) {
+    expect(await new WorkspaceStore().hosted!.reserveAssistantRequest(newToken(), 1, AbortSignal.timeout(5_000))).toBe(true);
+  }
+  expect(await new WorkspaceStore().hosted!.reserveAssistantRequest(newToken(), 1, AbortSignal.timeout(5_000))).toBe(false);
+  expect(await new WorkspaceStore().hosted!.reserveAssistantRequest(id, 2, AbortSignal.timeout(5_000))).toBe(true);
+});

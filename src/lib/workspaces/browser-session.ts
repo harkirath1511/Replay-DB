@@ -1,15 +1,20 @@
 import type { PublishedWorkspace, Snapshot } from './transaction-model';
 import type { WorkerReply, WorkerRequest } from './query.worker';
+import { workspaceQueryFixture, type QueryFixture } from './query-fixture';
 
 export class BrowserWorkspaceSession {
   private worker = new Worker(new URL('./query.worker.ts', import.meta.url), { type: 'module' });
   private cancel?: (error: Error) => void;
   closed = false;
 
-  async open(workspace: PublishedWorkspace, snapshot: Snapshot = 'after') {
+  open(workspace: PublishedWorkspace, snapshot: Snapshot = 'after') {
+    return this.openFixture(workspaceQueryFixture(workspace, snapshot));
+  }
+
+  async openFixture(fixture: QueryFixture) {
     try {
       // A cold start downloads the PostgreSQL WASM and data before initialization.
-      await this.send({ type: 'open', workspace, snapshot }, 60_000, 'The browser database took too long to load. Try running again.');
+      await this.send({ type: 'open', fixture }, 60_000, 'The browser database took too long to load. Try running again.');
     } catch (error) {
       this.close();
       throw error;

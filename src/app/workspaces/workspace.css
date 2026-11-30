@@ -64,6 +64,8 @@
 .workspace-relationships { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; }
 .workspace-relationships li { display: grid; gap: 3px; background: #f4f4ec; border-radius: 6px; padding: 7px 9px; font-size: 12px; overflow-wrap: anywhere; }
 .workspace-relationships li > span { color: var(--muted); }
+.workspace-assistant-sql { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.workspace-page progress { width: 100%; accent-color: #4a6546; }
 
 @media (max-width: 760px) {
   .workspace-layout { grid-template-columns: minmax(0, 1fr); }
@@ -71,4 +73,5 @@
 
 @media (max-width: 420px) {
   .workspace-header > .text-link { font-size: 11px; }
+  .workspace-assistant-sql { grid-template-columns: minmax(0, 1fr); }
 }

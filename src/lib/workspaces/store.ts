@@ -80,6 +80,13 @@ export class WorkspaceStore {
     return (await this.read(id))?.record.workspace ?? null;
   }
 
+  async getOwned(id: string, ownerToken: string) {
+    if (!workspaceTokenPattern.test(id) || !workspaceTokenPattern.test(ownerToken)) return null;
+    this.assertConfigured();
+    const found = this.hosted ? await this.hosted.getPublished(id) : await this.read(id);
+    return found && ownsWorkspace(found.record, ownerToken) ? found.record.workspace : null;
+  }
+
   async revoke(id: string, ownerToken: string) {
     if (!workspaceTokenPattern.test(id) || !workspaceTokenPattern.test(ownerToken)) return false;
     this.assertConfigured();

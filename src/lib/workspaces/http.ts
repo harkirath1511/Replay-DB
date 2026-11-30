@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { WorkspaceError } from './model';
 
+export function workspaceOwnerKey(request: Request) {
+  return request.headers.get('Authorization')?.match(/^Bearer ([a-zA-Z0-9_-]{32})$/i)?.[1];
+}
+
 const MAX_BODY_BYTES = 16_384;
 
 export async function readWorkspaceBody(request: Request): Promise<unknown> {

@@ -2,11 +2,13 @@
 
 import { FlaskConical, Link2 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { TransactionPage, TransactionWorkspace } from '@/lib/workspaces/transaction-model';
+import { hasReproduction, type PublishedWorkspace, type TransactionPage, type TransactionWorkspace } from '@/lib/workspaces/transaction-model';
+import { WorkspaceAssistant } from './workspace-assistant';
 import { TransactionCheck, TransactionDetails } from './workspace-details';
 import { WorkspaceOwner, type PublishedLink } from './workspace-owner';
 
 type Preview = { workspace: TransactionWorkspace; previewToken: string };
+type PublishedReplay = { link: PublishedLink; workspace: PublishedWorkspace };
 const emptyPage: TransactionPage = { transactions: [], next: null };
 
 async function authorAction<T>(body: unknown): Promise<T> {
@@ -19,11 +21,12 @@ async function authorAction<T>(body: unknown): Promise<T> {
   return json as T;
 }
 
-export function WorkspaceAuthor() {
+export function WorkspaceAuthor({ assistantConfigured }: { assistantConfigured: boolean }) {
   const [page, setPage] = useState<TransactionPage>(emptyPage);
   const [selected, setSelected] = useState('');
   const [preview, setPreview] = useState<Preview>();
-  const [published, setPublished] = useState<PublishedLink>();
+  const [completed, setCompleted] = useState<PublishedReplay>();
+  const [revoked, setRevoked] = useState(false);
   const [activity, setActivity] = useState('Loading transactions…');
   const [error, setError] = useState('');
   const [publishError, setPublishError] = useState('');
@@ -92,10 +95,16 @@ export function WorkspaceAuthor() {
     if (!preview) return;
     const approved = new FormData(event.currentTarget).get('approved') === 'on';
     void act('Publishing the approved workspace…', async () => {
-      setPublished(await authorAction<PublishedLink>({ action: 'publish', previewToken: preview.previewToken, approved }));
-      setPreview(undefined);
+      const link = await authorAction<PublishedLink>({ action: 'publish', previewToken: preview.previewToken, approved });
+      openApproved(link, preview.workspace);
       requestAnimationFrame(() => document.getElementById('published-heading')?.focus());
     }, setPublishError);
+  }
+
+  function openApproved(link: PublishedLink, workspace: PublishedWorkspace) {
+    setCompleted({ link, workspace });
+    setRevoked(false);
+    setPreview(undefined);
   }
 
   return (
@@ -137,7 +146,8 @@ export function WorkspaceAuthor() {
             <p className="workspace-status" role="status">{activity}</p>
             {error && <p className="workspace-feedback workspace-error" role="alert">{error}</p>}
           </section>
-          <WorkspaceOwner key={published?.id} published={published} />
+          <WorkspaceOwner key={completed?.link.id} published={completed?.link} onOpen={openApproved}
+            onRevoke={(id) => { if (id === completed?.link.id) setRevoked(true); }} />
         </div>
 
         {preview ? (
@@ -145,7 +155,7 @@ export function WorkspaceAuthor() {
             <h2 id="preview-heading" tabIndex={-1} ref={previewHeading}>Review for publication</h2>
             <div><h3>{preview.workspace.title}</h3><p className="workspace-note">{preview.workspace.description}</p></div>
             <TransactionCheck workspace={preview.workspace} />
-            <div><h3>Starter SQL</h3><pre>{preview.workspace.query}</pre></div>
+            <div><h3>{hasReproduction(preview.workspace) ? 'Failing SQL' : 'Starter SQL'}</h3><pre>{preview.workspace.query}</pre></div>
             {preview.workspace.correctedQuery && <details className="workspace-disclosure"><summary>Corrected SQL</summary><pre>{preview.workspace.correctedQuery}</pre></details>}
             <TransactionDetails workspace={preview.workspace} />
             <details className="workspace-disclosure"><summary>Exact link payload</summary><pre>{JSON.stringify(preview.workspace, null, 2)}</pre></details>
@@ -155,9 +165,15 @@ export function WorkspaceAuthor() {
                 <label htmlFor="approve-share">I reviewed the generated tables, rows, and query context. Anyone with the link may see this preview.</label>
               </div>
               <div className="workspace-actions"><button type="submit" className="button dark" disabled={busy}><Link2 size={16} aria-hidden="true" /> Publish workspace</button></div>
+              {hasReproduction(preview.workspace) && <p className="workspace-note">{assistantConfigured
+                ? 'Publish this reviewed reproduction to enable Explain This Bug for the owner.'
+                : 'The AI assistant is unavailable. A model provider has not been configured.'}</p>}
               {publishError && <p className="workspace-feedback workspace-error" role="alert">{publishError}</p>}
             </form>
           </section>
+        ) : completed ? (
+          <WorkspaceAssistant key={completed.link.id} workspace={completed.workspace} link={completed.link}
+            configured={assistantConfigured} revoked={revoked} />
         ) : (
           <section className="workspace-panel workspace-stack" aria-labelledby="before-sharing-heading">
             <h2 id="before-sharing-heading">What the developer receives</h2>

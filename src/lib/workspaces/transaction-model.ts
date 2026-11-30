@@ -9,7 +9,7 @@ export type TransactionSummary = { id: string; timestamp: string; tables: string
 export type TransactionPage = { transactions: TransactionSummary[]; next: string | null };
 
 export type FixtureValue = number | string | boolean | null;
-export type TransactionColumn = { name: string; type: 'integer' | 'text' | 'boolean' };
+export type TransactionColumn = { name: string; type: 'integer' | 'numeric' | 'text' | 'boolean' };
 export type TransactionTable = { name: string; columns: TransactionColumn[]; before: FixtureValue[][]; after: FixtureValue[][] };
 export type TransactionRelationship = {
   left: { table: string; column: string };
@@ -31,7 +31,14 @@ export type TransactionWorkspace = {
 };
 
 export type PublishedWorkspace = Workspace | TransactionWorkspace;
+export type VerifiedWorkspace = Workspace | (TransactionWorkspace & {
+  verification: Extract<TransactionWorkspace['verification'], { kind: 'verified-demo-join' }>;
+});
 export type Snapshot = 'before' | 'after';
+
+export function hasReproduction(workspace: PublishedWorkspace): workspace is VerifiedWorkspace {
+  return workspace.verification.kind !== 'transaction-replay';
+}
 
 export type SourceTable = { schema: string; table: string };
 export type SourceColumn = SourceTable & { column: string };

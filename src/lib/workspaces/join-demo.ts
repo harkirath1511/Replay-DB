@@ -1,7 +1,8 @@
 import { openTransactionFixture } from './transaction-database';
-import type { FixtureValue, TransactionColumn, TransactionTable, TransactionWorkspace } from './transaction-model';
+import { settlementFixture } from './settlement-fixture';
+import type { TransactionWorkspace } from './transaction-model';
 
-export const JOIN_DEMO_TABLE = 'settlement_rollups';
+export { JOIN_DEMO_TABLE } from './settlement-fixture';
 export const joinDemoQuery = `SELECT SUM(o.amount) AS total
 FROM settlement_orders o
 JOIN settlement_attempts a ON a.order_id = o.id
@@ -21,19 +22,9 @@ WHERE m.active = TRUE AND o.state = 'ready'
     WHERE paid.order_id = o.id AND paid.status = 'captured'
   );`;
 
-function table(name: string, columns: [string, TransactionColumn['type']][], before: FixtureValue[][], after = before): TransactionTable {
-  return { name, columns: columns.map(([name, type]) => ({ name, type })), before, after };
-}
-
 async function executeIncident(): Promise<TransactionWorkspace> {
-  const merchants = table('settlement_merchants', [['id', 'integer'], ['active', 'boolean']], [[11, true], [12, false]]);
-  const orders = table('settlement_orders', [['id', 'integer'], ['merchant_id', 'integer'], ['amount', 'integer'], ['state', 'text']],
-    [[301, 11, 1_000, 'ready'], [302, 12, 750, 'ready'], [303, 11, 600, 'pending']]);
-  const attempts = table('settlement_attempts', [['id', 'integer'], ['order_id', 'integer'], ['status', 'text']],
-    [[401, 301, 'captured'], [404, 302, 'captured'], [405, 303, 'captured']]);
-  const rollups = table(JOIN_DEMO_TABLE, [['id', 'integer'], ['total', 'integer']], [[501, 1_000]]);
-  const tables = [merchants, orders, attempts, rollups];
-  const retry = [402, 301, 'failed'];
+  const { tables, retry, expected } = settlementFixture();
+  const [merchants, orders, attempts, rollups] = tables;
   const db = await openTransactionFixture({ tables }, 'before');
   let actual: number;
   let corrected: number;
@@ -49,10 +40,8 @@ async function executeIncident(): Promise<TransactionWorkspace> {
   } finally {
     await db.close();
   }
-  if (before !== 1_000 || actual !== 2_000 || corrected !== before) throw new Error('Settlement demo did not reproduce the expected result.');
+  if (before !== expected || actual !== rollups.after[0][1] || corrected !== before) throw new Error('Settlement demo did not reproduce the expected result.');
 
-  attempts.after = [...attempts.before, retry];
-  rollups.after = [[501, actual]];
   return {
     version: 2,
     title: 'A payment retry doubles a merchant settlement',
